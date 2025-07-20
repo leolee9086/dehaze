@@ -25,11 +25,13 @@ export const createTexture = (device, width, height, format = 'rgba8unorm', usag
  * 创建缓冲区
  * @param {GPUDevice} device - WebGPU设备
  * @param {number} size - 缓冲区大小
+ * @param {string} label - 缓冲区标签
  * @param {string} usage - 使用方式
  * @returns {GPUBuffer} 缓冲区对象
  */
-export const createBuffer = (device, size, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC) => {
+export const createBuffer = (device, size, label = '', usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC) => {
   return device.createBuffer({
+    label,
     size,
     usage
   });

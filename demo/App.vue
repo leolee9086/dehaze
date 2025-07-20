@@ -44,6 +44,63 @@
       <aside class="sidebar">
         <div class="panel">
           <h3 class="panel-title">WebGPU去雾参数</h3>
+          
+          <!-- 自适应模式开关 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>
+                <input 
+                  type="checkbox" 
+                  v-model="params.adaptiveMode"
+                  :disabled="isProcessing"
+                  style="margin-right: 8px;"
+                />
+                全局自适应模式
+              </label>
+            </div>
+            <div class="control-hint" v-if="params.adaptiveMode">
+              根据整体雾强度自动调整参数
+            </div>
+          </div>
+          
+          <!-- 空间自适应模式开关 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>
+                <input 
+                  type="checkbox" 
+                  v-model="params.spatialAdaptiveMode"
+                  :disabled="isProcessing"
+                  style="margin-right: 8px;"
+                />
+                空间自适应模式
+              </label>
+            </div>
+            <div class="control-hint" v-if="params.spatialAdaptiveMode">
+              根据每个位置的雾强度分布调整参数
+            </div>
+          </div>
+          
+          <!-- 自适应调整强度 -->
+          <div v-if="params.adaptiveMode || params.spatialAdaptiveMode" class="control-item">
+            <div class="control-header">
+              <label>自适应调整强度</label>
+              <span class="value">{{ params.adaptiveStrength }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.adaptiveStrength" 
+              min="0.5" 
+              max="10" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">
+              {{ getAdaptiveStrengthDescription() }}
+            </div>
+          </div>
+          
+          <!-- 手动参数设置 -->
           <div class="control-item">
             <div class="control-header">
               <label>去雾强度</label>
@@ -52,8 +109,8 @@
             <input 
               type="range" 
               v-model.number="params.omega" 
-              min="0.7" 
-              max="0.99" 
+              min="0.0" 
+              max="1" 
               step="0.01"
               :disabled="isProcessing"
             />
@@ -62,18 +119,56 @@
 
           <div class="control-item">
             <div class="control-header">
-              <label>最小透射率</label>
+              <label>雾浓度参考值</label>
               <span class="value">{{ params.t0 }}</span>
             </div>
             <input 
               type="range" 
               v-model.number="params.t0" 
               min="0.05" 
-              max="0.9" 
+              max="1.1" 
               step="0.01"
               :disabled="isProcessing"
             />
-            <div class="control-hint">防止过度去雾</div>
+            <div class="control-hint">预设雾浓度阈值，防止过度去雾</div>
+          </div>
+        </div>
+        
+        <!-- 雾强度检测结果 -->
+        <div v-if="hazeDetectionResult" class="panel">
+          <h3 class="panel-title">雾强度检测</h3>
+          <div class="haze-info">
+            <div class="haze-description">{{ hazeDetectionResult.description }}</div>
+            <div class="haze-stats">
+              <div class="stat-item">
+                <span class="stat-label">雾强度等级:</span>
+                <span class="stat-value">{{ Math.round(hazeDetectionResult.hazeLevel * 100) }}%</span>
+              </div>
+              <div class="stat-item" v-if="processingResult && !processingResult.spatialAdaptiveMode">
+                <span class="stat-label">自适应ω:</span>
+                <span class="stat-value">{{ hazeDetectionResult.omega.toFixed(3) }}</span>
+              </div>
+              <div class="stat-item" v-if="processingResult && processingResult.spatialAdaptiveMode">
+                <span class="stat-label">空间自适应:</span>
+                <span class="stat-value">已启用</span>
+              </div>
+              <div class="stat-item" v-if="hazeDetectionResult.adaptiveFactor !== undefined">
+                <span class="stat-label">原始因子:</span>
+                <span class="stat-value">{{ (hazeDetectionResult.adaptiveFactor * 100).toFixed(1) }}%</span>
+              </div>
+              <div class="stat-item" v-if="hazeDetectionResult.adjustedAdaptiveFactor !== undefined">
+                <span class="stat-label">调整后因子:</span>
+                <span class="stat-value">{{ (hazeDetectionResult.adjustedAdaptiveFactor * 100).toFixed(1) }}%</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">大气光值:</span>
+                <span class="stat-value">{{ (hazeDetectionResult.stats.atmosphericLight * 255).toFixed(0) }}</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">对比度比率:</span>
+                <span class="stat-value">{{ (hazeDetectionResult.stats.contrastRatio * 100).toFixed(1) }}%</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -177,6 +272,8 @@ export default {
     const error = ref('')
     const successMessage = ref('')
     const processingTime = ref(0)
+    const hazeDetectionResult = ref(null)
+    const processingResult = ref(null)
 
     const imageStats = reactive({
       original: { width: 0, height: 0, size: '0 KB' },
@@ -186,7 +283,16 @@ export default {
     const params = reactive({
       windowSize: 1, // 固定使用最精细的窗口大小
       omega: 0.95,
-      t0: 0.1
+      t0: 0.1,
+      adaptiveMode: false, // 自适应模式
+      spatialAdaptiveMode: false, // 空间自适应模式
+      adaptiveStrength: 1.0, // 自适应调整强度 (0.5-2.0)
+      adaptiveOptions: {
+        omegaAdjustRange: 0.2,
+        t0AdjustRange: 0.05,
+        hazeWeight: 0.6,
+        atmosphericWeight: 0.4
+      }
     })
 
     const statusMessage = computed(() => {
@@ -263,6 +369,14 @@ export default {
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
     }
 
+    const getAdaptiveStrengthDescription = () => {
+      const strength = params.adaptiveStrength
+      if (strength < 0.8) return '保守调整 - 轻微自适应'
+      if (strength < 1.2) return '标准调整 - 平衡自适应'
+      if (strength < 1.6) return '激进调整 - 强烈自适应'
+      return '极强调整 - 最大自适应'
+    }
+
     const processImage = async () => {
       if (!selectedImage.value) return
 
@@ -291,22 +405,30 @@ export default {
         const result = await dehazeImageWebGPUSimple(imageData, {
           windowSize: params.windowSize,
           omega: params.omega,
-          t0: params.t0
+          t0: params.t0,
+          adaptiveMode: params.adaptiveMode,
+          spatialAdaptiveMode: params.spatialAdaptiveMode,
+          adaptiveStrength: params.adaptiveStrength,
+          adaptiveOptions: params.adaptiveOptions
         })
 
         const outputCanvas = document.createElement('canvas')
         const outputCtx = outputCanvas.getContext('2d')
-        outputCanvas.width = result.width
-        outputCanvas.height = result.height
-        outputCtx.putImageData(result, 0, 0)
+        outputCanvas.width = result.imageData.width
+        outputCanvas.height = result.imageData.height
+        outputCtx.putImageData(result.imageData, 0, 0)
+        
+        // 保存处理结果和自适应检测结果
+        processingResult.value = result
+        hazeDetectionResult.value = result.adaptiveInfo
         
         processedImage.value = outputCanvas.toDataURL('image/png')
         processingTime.value = Math.round(performance.now() - startTime)
         
         successMessage.value = `图像处理完成！耗时 ${processingTime.value}ms`
         
-        imageStats.processed.width = result.width
-        imageStats.processed.height = result.height
+        imageStats.processed.width = result.imageData.width
+        imageStats.processed.height = result.imageData.height
         imageStats.processed.size = formatFileSize(
           Math.round(outputCanvas.toDataURL('image/png').length * 0.75)
         )
@@ -326,6 +448,8 @@ export default {
       error.value = ''
       successMessage.value = ''
       processingTime.value = 0
+      hazeDetectionResult.value = null
+      processingResult.value = null
       imageStats.original = { width: 0, height: 0, size: '0 KB' }
       imageStats.processed = { width: 0, height: 0, size: '0 KB' }
     }
@@ -347,7 +471,10 @@ export default {
       handleFileSelect,
       handleDrop,
       processImage,
-      resetImage
+      resetImage,
+      hazeDetectionResult,
+      processingResult,
+      getAdaptiveStrengthDescription
     }
   }
 }
