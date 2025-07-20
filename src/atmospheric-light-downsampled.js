@@ -18,7 +18,7 @@
  * @param {string} channel - 指定通道，'r', 'g', 'b', 'luminance' 或 'all'，默认为'all'
  * @returns {Promise<Object>} 估计的大气光值对象
  */
-export const estimateAtmosphericLightDownsampled = async (device, darkChannelBuffer, imageData, width, height, topRatio = 0.1, channel = 'all') => {
+export const estimateAtmosphericLightDownsampled = async (device, darkChannelBuffer, imageData, width, height, topRatio = 0.1) => {
     // 读取暗通道数据到CPU
     const readBuffer = device.createBuffer({
         size: width * height * 4,
