@@ -8,9 +8,9 @@
 // 导入所有模块
 import { getWebGPUAdapter, initializeWebGPUDevice } from './webgpu-device.js';
 import { imageDataToTexture, bufferToImageData } from './image-utils.js';
+import { estimateAtmosphericLightDownsampled } from './atmospheric-light-downsampled.js';
 import { 
   computeDarkChannelGPU, 
-  estimateAtmosphericLight, 
   estimateTransmissionGPU, 
   estimateSpatialAdaptiveTransmissionGPU, 
   recoverImageGPU 
@@ -86,14 +86,9 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     for (let i = 0; i < width * height; i++) {
       darkChannelUint8[i] = Math.round(darkChannelArray[i] * 255);
     }
-    
-    // @织: 调试信息 - 暗通道转换后的前8个u8值: ${darkChannelUint8.slice(0, 8)}
-    
-    const atmosphericLight = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio);
-    // @织: 调试信息 - 大气光估计完成: ${atmosphericLight}
-    
+
     // 改进：使用分别的RGB大气光估计
-    const atmosphericLightRGB = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio, 'all');
+    const atmosphericLightRGB = await estimateAtmosphericLightDownsampled(device, darkChannelBuffer, imageData, width, height, topRatio, 'all');
     // @织: 调试信息 - RGB大气光估计完成: ${atmosphericLightRGB}
     
     // 步骤3.5: 自适应雾强度检测和omega、t0计算
@@ -109,15 +104,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       });
       finalOmega = adaptiveInfo.omega;
       finalT0 = adaptiveInfo.t0;
-      // @织: 调试信息 - 自适应omega计算完成: ${finalOmega.toFixed(3)} (原始: ${omega}, 强度: ${adaptiveStrength})
-      // @织: 调试信息 - 自适应t0计算完成: ${finalT0.toFixed(3)} (原始: ${t0})
-      // @织: 调试信息 - 原始自适应因子: ${(adaptiveInfo.adaptiveFactor * 100).toFixed(1)}%
-      // @织: 调试信息 - 调整后自适应因子: ${(adaptiveInfo.adjustedAdaptiveFactor * 100).toFixed(1)}%
-      // @织: 调试信息 - 雾强度检测结果: ${adaptiveInfo.description}
-    } else {
-      // @织: 调试信息 - 使用固定omega参数: ${omega}
-      // @织: 调试信息 - 使用固定t0参数: ${t0}
-    }
+    } 
     
     // 步骤4: 估计透射率图
     let transmissionBuffer;
