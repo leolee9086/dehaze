@@ -296,9 +296,9 @@ export const createEnhancedRecoverImageShader = (device) => {
         t0: f32,
         saturationEnhancement: f32,  // 饱和度增强因子 (0.0-2.0)
         contrastEnhancement: f32,    // 对比度增强因子 (0.5-2.0)
+        brightnessEnhancement: f32,  // 明度增强因子 (0.5-2.0)
         enableEnhancement: f32,      // 是否启用增强 (0.0或1.0)
         _padding1: f32,              // 填充以满足16字节对齐
-        _padding2: f32,              // 填充以满足16字节对齐
       }
       
       @group(0) @binding(0) var<uniform> uniforms: Uniforms;
@@ -380,6 +380,15 @@ export const createEnhancedRecoverImageShader = (device) => {
         );
       }
       
+      // 明度增强函数
+      fn enhanceBrightness(r: f32, g: f32, b: f32, factor: f32) -> vec3<f32> {
+        return vec3<f32>(
+          clamp(r * factor, 0.0, 1.0),
+          clamp(g * factor, 0.0, 1.0),
+          clamp(b * factor, 0.0, 1.0)
+        );
+      }
+      
       @compute @workgroup_size(16, 8)
       fn recoverImage(@builtin(global_invocation_id) globalId: vec3<u32>) {
         let x = globalId.x;
@@ -419,7 +428,7 @@ export const createEnhancedRecoverImageShader = (device) => {
         var finalG = mix(recoveredG, g * luminanceRatio, 0.7);
         var finalB = mix(recoveredB, b * luminanceRatio, 0.7);
         
-        // 如果启用增强功能，应用饱和度和对比度增强
+        // 如果启用增强功能，应用饱和度、对比度和明度增强
         if (uniforms.enableEnhancement > 0.5) {
           // 应用饱和度增强
           let saturated = enhanceSaturation(finalR, finalG, finalB, uniforms.saturationEnhancement);
@@ -427,9 +436,12 @@ export const createEnhancedRecoverImageShader = (device) => {
           // 应用对比度增强
           let contrasted = enhanceContrast(saturated.x, saturated.y, saturated.z, uniforms.contrastEnhancement);
           
-          finalR = contrasted.x;
-          finalG = contrasted.y;
-          finalB = contrasted.z;
+          // 应用明度增强
+          let brightened = enhanceBrightness(contrasted.x, contrasted.y, contrasted.z, uniforms.brightnessEnhancement);
+          
+          finalR = brightened.x;
+          finalG = brightened.y;
+          finalB = brightened.z;
         }
         
         let outputIndex = u32(f32(y) * uniforms.width + f32(x)) * 4u;

@@ -227,6 +227,25 @@
               {{ getContrastDescription() }}
             </div>
           </div>
+          
+          <!-- 明度增强 -->
+          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
+            <div class="control-header">
+              <label>明度增强</label>
+              <span class="value">{{ params.enhancementOptions.brightnessEnhancement }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.enhancementOptions.brightnessEnhancement" 
+              min="0.5" 
+              max="2.0" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">
+              {{ getBrightnessDescription() }}
+            </div>
+          </div>
         </div>
 
         <!-- 自适应参数高级设置 -->
@@ -503,7 +522,8 @@ export default {
       enhancementOptions: {
         enableEnhancement: false,
         saturationEnhancement: 1.0,
-        contrastEnhancement: 1.0
+        contrastEnhancement: 1.0,
+        brightnessEnhancement: 1.0  // 明度增强因子 (0.5-2.0)
       }
     })
 
@@ -605,6 +625,13 @@ export default {
       if (contrast < 1.0) return '降低对比度'
       if (contrast > 1.0) return '增强对比度'
       return '保持原始对比度'
+    }
+
+    const getBrightnessDescription = () => {
+      const brightness = params.enhancementOptions.brightnessEnhancement
+      if (brightness < 1.0) return '降低明度'
+      if (brightness > 1.0) return '增强明度'
+      return '保持原始明度'
     }
 
     const getColorBalanceDescription = (atmosphericLight) => {
@@ -758,6 +785,7 @@ export default {
       getAdaptiveStrengthDescription,
       getSaturationDescription,
       getContrastDescription,
+      getBrightnessDescription,
       getColorBalanceDescription
     }
   }

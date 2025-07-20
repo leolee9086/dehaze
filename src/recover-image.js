@@ -11,8 +11,8 @@ let cachedPipeline = null;
 let cachedBindGroupLayout = null;
 
 // 缓存键生成函数
-const generateCacheKey = (width, height, atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance, t0, enableEnhancement, saturationEnhancement, contrastEnhancement) => {
-  const enhancementKey = enableEnhancement ? `_e_s${saturationEnhancement.toFixed(2)}_c${contrastEnhancement.toFixed(2)}` : '';
+const generateCacheKey = (width, height, atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance, t0, enableEnhancement, saturationEnhancement, contrastEnhancement, brightnessEnhancement) => {
+  const enhancementKey = enableEnhancement ? `_e_s${saturationEnhancement.toFixed(2)}_c${contrastEnhancement.toFixed(2)}_b${brightnessEnhancement.toFixed(2)}` : '';
   return `${width}x${height}_${atmosphericLightR.toFixed(3)}_${atmosphericLightG.toFixed(3)}_${atmosphericLightB.toFixed(3)}_${atmosphericLightLuminance.toFixed(3)}_${t0.toFixed(3)}${enhancementKey}`;
 };
 
@@ -212,7 +212,8 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   const {
     enableEnhancement = false,
     saturationEnhancement = 1.2,
-    contrastEnhancement = 1.1
+    contrastEnhancement = 1.1,
+    brightnessEnhancement = 1.0
   } = enhancementOptions;
   
   // 处理大气光值，支持兼容旧版本
@@ -234,7 +235,7 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   }
   
   // 生成缓存键
-  const cacheKey = generateCacheKey(width, height, atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance, t0, enableEnhancement, saturationEnhancement, contrastEnhancement);
+  const cacheKey = generateCacheKey(width, height, atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance, t0, enableEnhancement, saturationEnhancement, contrastEnhancement, brightnessEnhancement);
   
   // 获取或创建缓存的pipeline
   const pipeline = getOrCreatePipeline(device, cacheKey, enableEnhancement);
@@ -247,8 +248,8 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
     uniformData = new Float32Array([
       width, height, atmosphericLightR, atmosphericLightG, 
       atmosphericLightB, atmosphericLightLuminance, t0,
-      saturationEnhancement, contrastEnhancement, enableEnhancement ? 1.0 : 0.0,
-      0.0, 0.0 // 填充
+      saturationEnhancement, contrastEnhancement, brightnessEnhancement, enableEnhancement ? 1.0 : 0.0,
+      0.0 // 填充
     ]);
   } else {
     uniformData = new Float32Array([
