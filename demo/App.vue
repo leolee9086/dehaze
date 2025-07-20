@@ -168,6 +168,67 @@
           </div>
         </div>
 
+        <!-- 图像增强选项 -->
+        <div class="panel">
+          <h3 class="panel-title">图像增强选项</h3>
+          
+          <!-- 增强功能开关 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>
+                <input 
+                  type="checkbox" 
+                  v-model="params.enhancementOptions.enableEnhancement"
+                  :disabled="isProcessing"
+                  style="margin-right: 8px;"
+                />
+                启用饱和度和对比度增强
+              </label>
+            </div>
+            <div class="control-hint" v-if="params.enhancementOptions.enableEnhancement">
+              对去雾后的图像进行饱和度和对比度增强
+            </div>
+          </div>
+          
+          <!-- 饱和度增强 -->
+          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
+            <div class="control-header">
+              <label>饱和度增强</label>
+              <span class="value">{{ params.enhancementOptions.saturationEnhancement }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.enhancementOptions.saturationEnhancement" 
+              min="0.0" 
+              max="2.0" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">
+              {{ getSaturationDescription() }}
+            </div>
+          </div>
+          
+          <!-- 对比度增强 -->
+          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
+            <div class="control-header">
+              <label>对比度增强</label>
+              <span class="value">{{ params.enhancementOptions.contrastEnhancement }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.enhancementOptions.contrastEnhancement" 
+              min="0.5" 
+              max="2.0" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">
+              {{ getContrastDescription() }}
+            </div>
+          </div>
+        </div>
+
         <!-- 自适应参数高级设置 -->
         <div v-if="params.adaptiveMode || params.spatialAdaptiveMode" class="panel">
           <h3 class="panel-title">自适应参数高级设置</h3>
@@ -438,6 +499,11 @@ export default {
         t0AdjustRange: 0.05,
         hazeWeight: 0.6,
         atmosphericWeight: 0.4
+      },
+      enhancementOptions: {
+        enableEnhancement: false,
+        saturationEnhancement: 1.0,
+        contrastEnhancement: 1.0
       }
     })
 
@@ -527,6 +593,20 @@ export default {
       return '极强调整 - 最大自适应'
     }
 
+    const getSaturationDescription = () => {
+      const saturation = params.enhancementOptions.saturationEnhancement
+      if (saturation < 1.0) return '降低饱和度'
+      if (saturation > 1.0) return '增强饱和度'
+      return '保持原始饱和度'
+    }
+
+    const getContrastDescription = () => {
+      const contrast = params.enhancementOptions.contrastEnhancement
+      if (contrast < 1.0) return '降低对比度'
+      if (contrast > 1.0) return '增强对比度'
+      return '保持原始对比度'
+    }
+
     const getColorBalanceDescription = (atmosphericLight) => {
       const { r, g, b } = atmosphericLight
       const maxChannel = Math.max(r, g, b)
@@ -583,7 +663,8 @@ export default {
           adaptiveMode: params.adaptiveMode,
           spatialAdaptiveMode: params.spatialAdaptiveMode,
           adaptiveStrength: params.adaptiveStrength,
-          adaptiveOptions: params.adaptiveOptions
+          adaptiveOptions: params.adaptiveOptions,
+          enhancementOptions: params.enhancementOptions
         })
         const webgpuTime = performance.now() - webgpuStart
         console.log(`WebGPU处理耗时: ${webgpuTime.toFixed(2)}ms`)
@@ -675,6 +756,8 @@ export default {
       hazeDetectionResult,
       processingResult,
       getAdaptiveStrengthDescription,
+      getSaturationDescription,
+      getContrastDescription,
       getColorBalanceDescription
     }
   }

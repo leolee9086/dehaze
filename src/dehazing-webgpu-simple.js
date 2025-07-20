@@ -11,9 +11,9 @@ import { imageDataToTexture, bufferToImageData } from './image-utils.js';
 import { estimateAtmosphericLightDownsampled } from './atmospheric-light-downsampled.js';
 import { 
   estimateTransmissionGPU, 
-  estimateSpatialAdaptiveTransmissionGPU, 
-  recoverImageGPU 
+  estimateSpatialAdaptiveTransmissionGPU
 } from './dehazing-core.js';
+import { recoverImageGPU, clearCaches as clearRecoverImageCaches } from './recover-image.js';
 import { computeDarkChannelGPU, precompileDarkChannelShader } from './dark-channel.js';
 import { detectHazeAndAdapt } from './haze-detection.js';
 
@@ -29,6 +29,10 @@ import { detectHazeAndAdapt } from './haze-detection.js';
  * @param {boolean} options.spatialAdaptiveMode - 是否启用空间自适应模式，默认为false
  * @param {number} options.adaptiveStrength - 自适应调整强度，默认为1.0
  * @param {Object} options.adaptiveOptions - 自适应参数选项
+ * @param {Object} options.enhancementOptions - 增强选项
+ * @param {boolean} options.enhancementOptions.enableEnhancement - 是否启用饱和度和对比度增强，默认为false
+ * @param {number} options.enhancementOptions.saturationEnhancement - 饱和度增强因子 (0.0-2.0)，默认为1.2
+ * @param {number} options.enhancementOptions.contrastEnhancement - 对比度增强因子 (0.5-2.0)，默认为1.1
  * @returns {Promise<Object>} 去雾结果，包含图像数据和自适应信息
  */
 export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
@@ -42,7 +46,8 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     adaptiveMode = false,
     spatialAdaptiveMode = false,
     adaptiveStrength = 1.0,
-    adaptiveOptions = {}
+    adaptiveOptions = {},
+    enhancementOptions = {}
   } = options;
   
   // 验证输入数据
@@ -154,9 +159,9 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       finalT0 = Math.max(t0 * 0.8, 0.05); // 稍微降低t0，因为透射率已经自适应调整了
     }
     
-    // 步骤8: 图像恢复
+    // 步骤8: 图像恢复（支持增强功能）
     console.time('图像恢复');
-    const outputBuffer = await recoverImageGPU(device, inputTexture, transmissionBuffer, atmosphericLightRGB, width, height, finalT0);
+    const outputBuffer = await recoverImageGPU(device, inputTexture, transmissionBuffer, atmosphericLightRGB, width, height, finalT0, enhancementOptions);
     console.timeEnd('图像恢复');
     
     // 步骤9: 转换输出结果
@@ -172,7 +177,8 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       originalOmega: omega,
       finalOmega: finalOmega,
       atmosphericLight: atmosphericLightRGB,
-      spatialAdaptiveMode
+      spatialAdaptiveMode,
+      enhancementOptions
     };
   } catch (error) {
     console.timeEnd('总耗时');
@@ -198,4 +204,14 @@ export const batchDehazeWebGPUSimple = async (imageDataArray, options = {}) => {
   }
   console.timeEnd('批量处理总耗时');
   return results;
+};
+
+/**
+ * 清理所有模块的缓存
+ * 用于内存管理和性能优化
+ */
+export const clearAllCaches = () => {
+  clearRecoverImageCaches();
+  // 可以在这里添加其他模块的缓存清理
+  console.log('所有缓存已清理');
 }; 

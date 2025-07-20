@@ -276,3 +276,169 @@ export const createRecoverImageShader = (device) => {
     `
   });
 }; 
+
+/**
+ * 创建支持饱和度和对比度增强的图像恢复着色器模块
+ * @param {GPUDevice} device - WebGPU设备
+ * @returns {GPUShaderModule} 着色器模块
+ */
+export const createEnhancedRecoverImageShader = (device) => {
+  return device.createShaderModule({
+    label: 'EnhancedRecoverImageShader',
+    code: `
+      struct Uniforms {
+        width: f32,
+        height: f32,
+        atmosphericLightR: f32,
+        atmosphericLightG: f32,
+        atmosphericLightB: f32,
+        atmosphericLightLuminance: f32,
+        t0: f32,
+        saturationEnhancement: f32,  // 饱和度增强因子 (0.0-2.0)
+        contrastEnhancement: f32,    // 对比度增强因子 (0.5-2.0)
+        enableEnhancement: f32,      // 是否启用增强 (0.0或1.0)
+        _padding1: f32,              // 填充以满足16字节对齐
+        _padding2: f32,              // 填充以满足16字节对齐
+      }
+      
+      @group(0) @binding(0) var<uniform> uniforms: Uniforms;
+      @group(0) @binding(1) var inputTexture: texture_2d<f32>;
+      @group(0) @binding(2) var<storage, read> transmissionBuffer: array<f32>;
+      @group(0) @binding(3) var<storage, read_write> outputBuffer: array<f32>;
+      
+      // RGB转HSV函数
+      fn rgbToHsv(r: f32, g: f32, b: f32) -> vec3<f32> {
+        let maxVal = max(max(r, g), b);
+        let minVal = min(min(r, g), b);
+        let delta = maxVal - minVal;
+        
+        var h: f32 = 0.0;
+        var s: f32 = 0.0;
+        let v = maxVal;
+        
+        if (delta != 0.0) {
+          if (maxVal == r) {
+            h = ((g - b) / delta) % 6.0;
+          } else if (maxVal == g) {
+            h = (b - r) / delta + 2.0;
+          } else {
+            h = (r - g) / delta + 4.0;
+          }
+          h = h * 60.0;
+          if (h < 0.0) {
+            h = h + 360.0;
+          }
+          
+          if (maxVal != 0.0) {
+            s = delta / maxVal;
+          }
+        }
+        
+        return vec3<f32>(h, s, v);
+      }
+      
+      // HSV转RGB函数
+      fn hsvToRgb(h: f32, s: f32, v: f32) -> vec3<f32> {
+        let c = v * s;
+        let x = c * (1.0 - abs((h / 60.0) % 2.0 - 1.0));
+        let m = v - c;
+        
+        var r: f32 = 0.0;
+        var g: f32 = 0.0;
+        var b: f32 = 0.0;
+        
+        if (h < 60.0) {
+          r = c; g = x; b = 0.0;
+        } else if (h < 120.0) {
+          r = x; g = c; b = 0.0;
+        } else if (h < 180.0) {
+          r = 0.0; g = c; b = x;
+        } else if (h < 240.0) {
+          r = 0.0; g = x; b = c;
+        } else if (h < 300.0) {
+          r = x; g = 0.0; b = c;
+        } else {
+          r = c; g = 0.0; b = x;
+        }
+        
+        return vec3<f32>(r + m, g + m, b + m);
+      }
+      
+      // 饱和度增强函数
+      fn enhanceSaturation(r: f32, g: f32, b: f32, factor: f32) -> vec3<f32> {
+        let hsv = rgbToHsv(r, g, b);
+        let enhancedS = clamp(hsv.y * factor, 0.0, 1.0);
+        return hsvToRgb(hsv.x, enhancedS, hsv.z);
+      }
+      
+      // 对比度增强函数
+      fn enhanceContrast(r: f32, g: f32, b: f32, factor: f32) -> vec3<f32> {
+        return vec3<f32>(
+          clamp((r - 0.5) * factor + 0.5, 0.0, 1.0),
+          clamp((g - 0.5) * factor + 0.5, 0.0, 1.0),
+          clamp((b - 0.5) * factor + 0.5, 0.0, 1.0)
+        );
+      }
+      
+      @compute @workgroup_size(16, 8)
+      fn recoverImage(@builtin(global_invocation_id) globalId: vec3<u32>) {
+        let x = globalId.x;
+        let y = globalId.y;
+        
+        if (f32(x) >= uniforms.width || f32(y) >= uniforms.height) {
+          return;
+        }
+        
+        // 获取原始像素
+        let pos = vec2<i32>(i32(x), i32(y));
+        let pixel = textureLoad(inputTexture, pos, 0);
+        
+        let r = pixel.r;
+        let g = pixel.g;
+        let b = pixel.b;
+        let a = pixel.a;
+        
+        let transmission = max(transmissionBuffer[u32(f32(y) * uniforms.width + f32(x))], uniforms.t0);
+        
+        // 计算原始亮度
+        let originalLuminance = r * 0.299 + g * 0.587 + b * 0.114;
+        
+        // 基于亮度进行恢复
+        let recoveredLuminance = (originalLuminance - uniforms.atmosphericLightLuminance) / transmission + uniforms.atmosphericLightLuminance;
+        
+        // 计算亮度变化比例
+        let luminanceRatio = recoveredLuminance / max(originalLuminance, 1e-6);
+        
+        // 分别恢复RGB通道，保持色彩比例
+        let recoveredR = (r - uniforms.atmosphericLightR) / transmission + uniforms.atmosphericLightR;
+        let recoveredG = (g - uniforms.atmosphericLightG) / transmission + uniforms.atmosphericLightG;
+        let recoveredB = (b - uniforms.atmosphericLightB) / transmission + uniforms.atmosphericLightB;
+        
+        // 结合亮度恢复和色彩恢复，确保自然效果
+        var finalR = mix(recoveredR, r * luminanceRatio, 0.7);
+        var finalG = mix(recoveredG, g * luminanceRatio, 0.7);
+        var finalB = mix(recoveredB, b * luminanceRatio, 0.7);
+        
+        // 如果启用增强功能，应用饱和度和对比度增强
+        if (uniforms.enableEnhancement > 0.5) {
+          // 应用饱和度增强
+          let saturated = enhanceSaturation(finalR, finalG, finalB, uniforms.saturationEnhancement);
+          
+          // 应用对比度增强
+          let contrasted = enhanceContrast(saturated.x, saturated.y, saturated.z, uniforms.contrastEnhancement);
+          
+          finalR = contrasted.x;
+          finalG = contrasted.y;
+          finalB = contrasted.z;
+        }
+        
+        let outputIndex = u32(f32(y) * uniforms.width + f32(x)) * 4u;
+        // 直接写入f32值，不转换为u32
+        outputBuffer[outputIndex] = clamp(finalR, 0.0, 1.0);
+        outputBuffer[outputIndex + 1u] = clamp(finalG, 0.0, 1.0);
+        outputBuffer[outputIndex + 2u] = clamp(finalB, 0.0, 1.0);
+        outputBuffer[outputIndex + 3u] = a;
+      }
+    `
+  });
+}; 

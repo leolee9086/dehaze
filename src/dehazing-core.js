@@ -4,7 +4,7 @@
  * @author 织
  */
 
-import { createTransmissionShader, createSpatialAdaptiveTransmissionShader, createRecoverImageShader } from './shaders.js';
+import { createTransmissionShader, createSpatialAdaptiveTransmissionShader } from './shaders.js';
 import { createBuffer } from './gpu-utils.js';
 import { bufferToImageData } from './image-utils.js';
 import { computeDarkChannelGPU } from './dark-channel.js';
@@ -132,105 +132,6 @@ export const estimateSpatialAdaptiveTransmissionGPU = async (device, darkChannel
   return transmissionBuffer;
 };
 
-/**
- * 恢复无雾图像 (WebGPU版本，改进版支持分别的RGB大气光)
- * @param {GPUDevice} device - WebGPU设备
- * @param {GPUTexture} inputTexture - 输入纹理
- * @param {GPUBuffer} transmissionBuffer - 透射率缓冲区
- * @param {Object} atmosphericLight - 大气光值对象，包含r, g, b, luminance
- * @param {number} width - 图像宽度
- * @param {number} height - 图像高度
- * @param {number} t0 - 最小透射率阈值
- * @returns {Promise<GPUBuffer>} 去雾后的缓冲区
- */
-export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, atmosphericLight, width, height, t0 = 0.1) => {
-  // @织: 调试信息 - 开始图像恢复: ${width}x${height}, 大气光: ${JSON.stringify(atmosphericLight)}, t0: ${t0}
-  
-  // @织: 调试缓冲区已移除 - 验证输入纹理数据
-  // @织: 调试缓冲区已移除 - 验证透射率缓冲区数据
-  
-  const shader = createRecoverImageShader(device);
-  const outputBuffer = device.createBuffer({
-    size: width * height * 4 * 4, // 每个像素4个f32值，每个f32是4字节
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST
-  });
-  
-  // @织: 调试信息 - 创建输出缓冲区: ${outputBuffer.size} 字节
-  
-  // 初始化输出缓冲区为0
-  const initData = new Float32Array(width * height * 4);
-  device.queue.writeBuffer(outputBuffer, 0, initData);
-  
-  const uniformBuffer = device.createBuffer({
-    size: 32, // 8 * f32 (7个值 + 1个填充，确保32字节对齐)
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-  });
-  
-  // 处理大气光值，支持兼容旧版本
-  let atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance;
-  
-  if (typeof atmosphericLight === 'object' && atmosphericLight.r !== undefined) {
-    // 新版本：分别的RGB大气光
-    atmosphericLightR = atmosphericLight.r;
-    atmosphericLightG = atmosphericLight.g;
-    atmosphericLightB = atmosphericLight.b;
-    atmosphericLightLuminance = atmosphericLight.luminance;
-  } else {
-    // 兼容旧版本：使用单一大气光值
-    const singleAtmosphericLight = atmosphericLight;
-    atmosphericLightR = singleAtmosphericLight;
-    atmosphericLightG = singleAtmosphericLight;
-    atmosphericLightB = singleAtmosphericLight;
-    atmosphericLightLuminance = singleAtmosphericLight;
-  }
-  
-  // 修复uniform数据格式：全部使用f32
-  const uniformData = new Float32Array([
-    width, height, atmosphericLightR, atmosphericLightG, 
-    atmosphericLightB, atmosphericLightLuminance, t0
-  ]);
-  device.queue.writeBuffer(uniformBuffer, 0, uniformData);
-  
-  // @织: 调试信息 - Uniform数据: ${uniformData}
-  
-  const pipeline = device.createComputePipeline({
-    label: 'RecoverImagePipeline',
-    layout: 'auto',
-    compute: { module: shader, entryPoint: 'recoverImage' }
-  });
-  
-  // 使用pipeline的getBindGroupLayout来创建兼容的BindGroup
-  const bindGroup = device.createBindGroup({
-    label: 'RecoverImageBindGroup',
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: inputTexture.createView() },
-      { binding: 2, resource: { buffer: transmissionBuffer } },
-      { binding: 3, resource: { buffer: outputBuffer } }
-    ]
-  });
-  
-  const commandEncoder = device.createCommandEncoder();
-  const computePass = commandEncoder.beginComputePass();
-  computePass.setPipeline(pipeline);
-  computePass.setBindGroup(0, bindGroup);
-  
-  const workgroupX = Math.ceil(width / 16);
-  const workgroupY = Math.ceil(height / 8);
-  // @织: 调试信息 - 调度工作组: ${workgroupX}x${workgroupY}
-  
-  computePass.dispatchWorkgroups(workgroupX, workgroupY);
-  computePass.end();
-  
-  device.queue.submit([commandEncoder.finish()]);
-  
-  // 确保计算完成
-  await device.queue.onSubmittedWorkDone();
-  
-  // @织: 调试信息 - GPU计算完成，检查输出缓冲区...
-  
-  // @织: 调试缓冲区已移除 - 验证输出缓冲区是否被写入
-  
-  return outputBuffer;
-}; 
+
+
+ 
