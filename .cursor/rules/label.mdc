@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+webgppu代码中任何能够打label的场合都应该使用正确的label便于调试

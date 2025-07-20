@@ -1,179 +1,268 @@
 <template>
-  <div class="container">
-    <div class="header">
-      <h1>图像去雾算法演示</h1>
-      <p>基于暗通道先验的高性能图像去雾算法</p>
-    </div>
-
-    <!-- 文件上传区域 -->
-    <div 
-      class="upload-section" 
-      :class="{ dragover: isDragOver }"
-      @drop="handleDrop"
-      @dragover.prevent="isDragOver = true"
-      @dragleave="isDragOver = false"
-      @click="triggerFileInput"
-    >
-      <input 
-        ref="fileInput" 
-        type="file" 
-        accept="image/*" 
-        class="file-input" 
-        @change="handleFileSelect"
-      />
-      <button class="upload-btn">
-        {{ selectedImage ? '重新选择图片' : '点击或拖拽上传图片' }}
-      </button>
-      <p v-if="selectedImage" style="margin-top: 10px; color: #27ae60;">
-        已选择: {{ selectedImage.name }}
-      </p>
-    </div>
-
-    <!-- 算法选择 -->
-    <div class="algorithm-tabs">
-      <button 
-        class="tab-btn" 
-        :class="{ active: selectedAlgorithm === 'dcp' }"
-        @click="selectedAlgorithm = 'dcp'"
-      >
-        暗通道先验算法 (DCP)
-      </button>
-      <button 
-        class="tab-btn" 
-        :class="{ active: selectedAlgorithm === 'enhanced' }"
-        @click="selectedAlgorithm = 'enhanced'"
-      >
-        增强版算法
-      </button>
-    </div>
-
-    <!-- 参数控制 -->
-    <div class="controls">
-      <div class="control-group">
-        <h3>基础参数</h3>
-        <div class="control-item">
-          <label>窗口大小 (Patch Size)</label>
-          <input 
-            type="range" 
-            v-model.number="params.patch" 
-            min="5" 
-            max="25" 
-            step="2"
-          />
-          <div class="value-display">当前值: {{ params.patch }}</div>
-        </div>
-        <div class="control-item">
-          <label>去雾强度 (Omega)</label>
-          <input 
-            type="range" 
-            v-model.number="params.omega" 
-            min="0.7" 
-            max="0.99" 
-            step="0.01"
-          />
-          <div class="value-display">当前值: {{ params.omega }}</div>
-        </div>
-        <div class="control-item">
-          <label>最小透射率 (T0)</label>
-          <input 
-            type="range" 
-            v-model.number="params.t0" 
-            min="0.05" 
-            max="1" 
-            step="0.01"
-          />
-          <div class="value-display">当前值: {{ params.t0 }}</div>
+  <div class="app">
+    <!-- 顶部工具栏 -->
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <h1 class="app-title">图像去雾工具</h1>
+      </div>
+      <div class="toolbar-center">
+        <button 
+          class="toolbar-btn"
+          @click="triggerFileInput"
+          :disabled="isProcessing"
+        >
+          <span class="icon">📁</span>
+          打开图片
+        </button>
+        <button 
+          class="toolbar-btn primary"
+          @click="processImage" 
+          :disabled="!selectedImage || isProcessing"
+        >
+          <span class="icon">⚡</span>
+          {{ isProcessing ? '处理中...' : '应用去雾' }}
+        </button>
+        <button 
+          class="toolbar-btn"
+          @click="resetImage"
+          :disabled="!selectedImage || isProcessing"
+        >
+          <span class="icon">🔄</span>
+          重置
+        </button>
+      </div>
+      <div class="toolbar-right">
+        <div class="status">
+          {{ statusMessage }}
         </div>
       </div>
+    </header>
 
-      <div class="control-group">
-        <h3>滤波参数</h3>
-        <div class="control-item">
-          <label>引导滤波半径 (Radius)</label>
-          <input 
-            type="range" 
-            v-model.number="params.r" 
-            min="20" 
-            max="100" 
-            step="5"
-          />
-          <div class="value-display">当前值: {{ params.r }}</div>
+    <!-- 主界面 -->
+    <div class="main-content">
+      <!-- 左侧面板 - 工具和参数 -->
+      <aside class="sidebar">
+        <div class="panel">
+          <h3 class="panel-title">算法选择</h3>
+          <div class="algorithm-selector">
+            <label class="radio-item">
+              <input 
+                type="radio" 
+                v-model="selectedAlgorithm" 
+                value="dcp"
+                :disabled="isProcessing"
+              />
+              <span class="radio-label">暗通道先验 (DCP)</span>
+            </label>
+            <label class="radio-item">
+              <input 
+                type="radio" 
+                v-model="selectedAlgorithm" 
+                value="enhanced"
+                :disabled="isProcessing"
+              />
+              <span class="radio-label">增强版算法</span>
+            </label>
+            <label class="radio-item">
+              <input 
+                type="radio" 
+                v-model="selectedAlgorithm" 
+                value="webgpu"
+                :disabled="isProcessing"
+              />
+              <span class="radio-label">WebGPU加速版</span>
+            </label>
+          </div>
         </div>
-        <div class="control-item">
-          <label>正则化参数 (Epsilon)</label>
-          <input 
-            type="range" 
-            v-model.number="params.eps" 
-            min="0.0001" 
-            max="0.01" 
-            step="0.0001"
-          />
-          <div class="value-display">当前值: {{ params.eps }}</div>
-        </div>
-      </div>
 
-      <div class="control-group">
-        <h3>性能参数</h3>
-        <div class="control-item">
-          <label>处理质量</label>
-          <select v-model="params.quality">
-            <option value="fast">快速 (低质量)</option>
-            <option value="balanced">平衡</option>
-            <option value="high">高质量</option>
-          </select>
+        <div class="panel">
+          <h3 class="panel-title">基础参数</h3>
+          <div class="control-item">
+            <div class="control-header">
+              <label>窗口大小</label>
+              <span class="value">{{ params.patch }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.patch" 
+              min="5" 
+              max="25" 
+              step="2"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">影响去雾效果的精细程度</div>
+          </div>
+
+          <div class="control-item">
+            <div class="control-header">
+              <label>去雾强度</label>
+              <span class="value">{{ params.omega }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.omega" 
+              min="0.7" 
+              max="0.99" 
+              step="0.01"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">控制去雾的强度</div>
+          </div>
+
+          <div class="control-item">
+            <div class="control-header">
+              <label>最小透射率</label>
+              <span class="value">{{ params.t0 }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.t0" 
+              min="0.05" 
+              max="0.3" 
+              step="0.01"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">防止过度去雾</div>
+          </div>
         </div>
-        <div class="control-item">
-          <label>并行处理</label>
-          <input type="checkbox" v-model="params.parallel" />
-          <span style="margin-left: 8px;">启用多线程</span>
+
+        <div class="panel">
+          <h3 class="panel-title">高级参数</h3>
+          <div class="control-item">
+            <div class="control-header">
+              <label>滤波半径</label>
+              <span class="value">{{ params.r }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.r" 
+              min="20" 
+              max="100" 
+              step="5"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">引导滤波的半径</div>
+          </div>
+
+          <div class="control-item">
+            <div class="control-header">
+              <label>正则化参数</label>
+              <span class="value">{{ params.eps }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.eps" 
+              min="0.0001" 
+              max="0.01" 
+              step="0.0001"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">数值稳定性参数</div>
+          </div>
         </div>
-      </div>
+
+        <div class="panel">
+          <h3 class="panel-title">图像信息</h3>
+          <div class="info-item" v-if="imageStats.original.width">
+            <span class="info-label">尺寸:</span>
+            <span class="info-value">{{ imageStats.original.width }} × {{ imageStats.original.height }}</span>
+          </div>
+          <div class="info-item" v-if="imageStats.original.size">
+            <span class="info-label">大小:</span>
+            <span class="info-value">{{ imageStats.original.size }}</span>
+          </div>
+          <div class="info-item" v-if="processingTime">
+            <span class="info-label">处理时间:</span>
+            <span class="info-value">{{ processingTime }}ms</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 中央主视图 -->
+      <main class="main-view">
+        <!-- 拖拽上传区域 -->
+        <div 
+          v-if="!selectedImage"
+          class="upload-area"
+          :class="{ dragover: isDragOver }"
+          @drop="handleDrop"
+          @dragover.prevent="isDragOver = true"
+          @dragleave="isDragOver = false"
+          @click="triggerFileInput"
+        >
+          <div class="upload-content">
+            <div class="upload-icon">📷</div>
+            <h3>拖拽图片到此处或点击选择</h3>
+            <p>支持 JPG、PNG、WebP 等格式</p>
+          </div>
+          <input 
+            ref="fileInput" 
+            type="file" 
+            accept="image/*" 
+            class="file-input" 
+            @change="handleFileSelect"
+          />
+        </div>
+
+        <!-- 图像对比视图 -->
+        <div v-else class="image-comparison">
+          <div class="comparison-container">
+            <div class="image-panel">
+              <div class="panel-header">
+                <h3>原始图像</h3>
+              </div>
+              <div class="image-container">
+                <img :src="originalImage" alt="原始图像" />
+              </div>
+            </div>
+
+            <div class="image-panel">
+              <div class="panel-header">
+                <h3>处理后图像</h3>
+                <div v-if="isProcessing" class="processing-indicator">
+                  <div class="spinner"></div>
+                  处理中...
+                </div>
+              </div>
+              <div class="image-container">
+                <img v-if="processedImage" :src="processedImage" alt="处理后图像" />
+                <div v-else class="placeholder">
+                  <span>点击"应用去雾"开始处理</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
 
-    <!-- 处理按钮 -->
-    <button 
-      class="process-btn" 
-      @click="processImage" 
-      :disabled="!selectedImage || isProcessing"
-    >
-      {{ isProcessing ? '处理中...' : '开始处理' }}
-    </button>
+    <!-- 底部状态栏 -->
+    <footer class="status-bar">
+      <div class="status-left">
+        <span v-if="selectedImage">已加载: {{ selectedImage.name }}</span>
+      </div>
+      <div class="status-center">
+        <span v-if="selectedAlgorithm === 'dcp'">算法: 暗通道先验</span>
+        <span v-else-if="selectedAlgorithm === 'webgpu'">算法: WebGPU加速版</span>
+        <span v-else>算法: 增强版</span>
+      </div>
+      <div class="status-right">
+        <span v-if="processingTime">处理时间: {{ processingTime }}ms</span>
+      </div>
+    </footer>
 
     <!-- 错误提示 -->
-    <div v-if="error" class="error">
+    <div v-if="error" class="error-toast">
+      <span class="error-icon">⚠️</span>
       {{ error }}
+      <button class="close-btn" @click="error = ''">×</button>
     </div>
 
     <!-- 成功提示 -->
-    <div v-if="successMessage" class="success">
+    <div v-if="successMessage" class="success-toast">
+      <span class="success-icon">✅</span>
       {{ successMessage }}
-    </div>
-
-    <!-- 结果显示 -->
-    <div v-if="originalImage || processedImage" class="results">
-      <div class="result-card">
-        <h3>原始图像</h3>
-        <div class="image-container">
-          <img :src="originalImage" alt="原始图像" />
-        </div>
-        <div class="stats">
-          <div>尺寸: {{ imageStats.original.width }} × {{ imageStats.original.height }}</div>
-          <div>文件大小: {{ imageStats.original.size }}</div>
-        </div>
-      </div>
-
-      <div class="result-card">
-        <h3>处理后图像</h3>
-        <div class="image-container">
-          <img :src="processedImage" alt="处理后图像" />
-          <div v-if="isProcessing" class="loading">处理中...</div>
-        </div>
-        <div class="stats">
-          <div>处理时间: {{ processingTime }}ms</div>
-          <div>算法: {{ selectedAlgorithm === 'dcp' ? '暗通道先验' : '增强版' }}</div>
-          <div>参数: patch={{ params.patch }}, ω={{ params.omega }}</div>
-        </div>
-      </div>
+      <button class="close-btn" @click="successMessage = ''">×</button>
     </div>
   </div>
 </template>
@@ -182,6 +271,7 @@
 import { ref, reactive, computed } from 'vue'
 import { dehaze } from '../src/1.js'
 import { dehazeImage } from '../src/dehazing.js'
+import { dehazeImageWebGPUSimple } from '../src/dehazing-webgpu-simple.js'
 
 export default {
   name: 'App',
@@ -210,6 +300,12 @@ export default {
       eps: 0.0001,
       quality: 'balanced',
       parallel: false
+    })
+
+    const statusMessage = computed(() => {
+      if (isProcessing.value) return '正在处理图像...'
+      if (!selectedImage.value) return '请选择图像文件'
+      return '就绪'
     })
 
     const triggerFileInput = () => {
@@ -246,6 +342,7 @@ export default {
         processedImage.value = null
         error.value = ''
         successMessage.value = ''
+        processingTime.value = 0
         
         // 获取图片尺寸
         const img = new Image()
@@ -287,7 +384,6 @@ export default {
 
         let result
         if (selectedAlgorithm.value === 'dcp') {
-          // 使用1.js中的算法
           result = dehaze(img, {
             patch: params.patch,
             omega: params.omega,
@@ -295,8 +391,20 @@ export default {
             r: params.r,
             eps: params.eps
           })
+        } else if (selectedAlgorithm.value === 'webgpu') {
+          const canvas = document.createElement('canvas')
+          const ctx = canvas.getContext('2d')
+          canvas.width = img.width
+          canvas.height = img.height
+          ctx.drawImage(img, 0, 0)
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          
+          result = await dehazeImageWebGPUSimple(imageData, {
+            windowSize: params.patch,
+            omega: params.omega,
+            t0: params.t0
+          })
         } else {
-          // 使用dehazing.js中的算法
           const canvas = document.createElement('canvas')
           const ctx = canvas.getContext('2d')
           canvas.width = img.width
@@ -313,7 +421,6 @@ export default {
           })
         }
 
-        // 将结果转换为base64
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         canvas.width = result.width
@@ -325,7 +432,6 @@ export default {
         
         successMessage.value = `图像处理完成！耗时 ${processingTime.value}ms`
         
-        // 更新处理后图片的统计信息
         imageStats.processed.width = result.width
         imageStats.processed.height = result.height
         imageStats.processed.size = formatFileSize(
@@ -338,6 +444,17 @@ export default {
       } finally {
         isProcessing.value = false
       }
+    }
+
+    const resetImage = () => {
+      selectedImage.value = null
+      originalImage.value = null
+      processedImage.value = null
+      error.value = ''
+      successMessage.value = ''
+      processingTime.value = 0
+      imageStats.original = { width: 0, height: 0, size: '0 KB' }
+      imageStats.processed = { width: 0, height: 0, size: '0 KB' }
     }
 
     return {
@@ -353,10 +470,12 @@ export default {
       selectedAlgorithm,
       imageStats,
       params,
+      statusMessage,
       triggerFileInput,
       handleFileSelect,
       handleDrop,
-      processImage
+      processImage,
+      resetImage
     }
   }
 }
