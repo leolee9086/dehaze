@@ -9,6 +9,320 @@
 
 ## 修改记录
 
+### 2024-12-19 实现自动处理功能 - 移除手动按钮
+
+#### 实现目标：
+- 移除"应用去雾"按钮，实现参数更新后的自动处理
+- 使用防抖和异步锁避免频繁处理
+- 避免在组件中堆砌业务逻辑
+- 解决循环依赖问题
+
+#### 主要修改：
+
+1. **useAutoProcessing组合式函数** (`demo/composables/useAutoProcessing.js`)：
+   - **防抖机制**: 300ms防抖延迟，避免频繁触发
+   - **异步锁**: 防止重复处理，确保处理完成后再接受新请求
+   - **回调设计**: 使用回调函数避免循环依赖
+   - **清理机制**: 提供清理函数，防止内存泄漏
+
+2. **useProcessingParams重构** (`demo/composables/useProcessingParams.js`)：
+   - **专注参数管理**: 移除自动触发逻辑，专注于参数状态管理
+   - **简化接口**: 提供纯参数管理功能
+   - **避免循环依赖**: 不直接依赖处理函数
+
+3. **App.vue逻辑重构** (`demo/App.vue`)：
+   - **移除手动按钮**: 删除"应用去雾"按钮
+   - **参数监听**: 使用watch监听参数变化
+   - **自动触发**: 参数变化时自动触发处理
+   - **条件处理**: 只在有图像时触发处理
+   - **组件清理**: 组件卸载时清理防抖定时器
+
+#### 技术实现：
+
+1. **防抖机制**：
+   ```javascript
+   const debounce = (fn, delay) => {
+     return (...args) => {
+       if (debounceTimer.value) {
+         clearTimeout(debounceTimer.value)
+       }
+       debounceTimer.value = setTimeout(() => {
+         fn(...args)
+       }, delay)
+     }
+   }
+   ```
+
+2. **异步锁**：
+   ```javascript
+   const executeProcessing = async () => {
+     if (isProcessing.value) {
+       return // 如果正在处理，直接返回
+     }
+     try {
+       isProcessing.value = true
+       await processFunction()
+     } finally {
+       isProcessing.value = false
+     }
+   }
+   ```
+
+3. **参数监听**：
+   ```javascript
+   watch(
+     () => [params.omega, params.t0, params.windowSize, params.topRatio],
+     () => {
+       if (selectedImage.value) {
+         autoProcessor()
+       }
+     },
+     { deep: true }
+   )
+   ```
+
+#### 架构优势：
+
+1. **避免循环依赖**：
+   - useAutoProcessing不直接依赖具体参数
+   - useProcessingParams专注于参数管理
+   - App.vue作为协调者，连接各个模块
+
+2. **业务逻辑分离**：
+   - 防抖逻辑在useAutoProcessing中
+   - 参数管理在useProcessingParams中
+   - 图像处理在useImageProcessing中
+   - 组件只负责UI协调
+
+3. **性能优化**：
+   - 防抖避免频繁处理
+   - 异步锁防止重复处理
+   - 条件触发避免无效处理
+
+4. **用户体验**：
+   - 实时参数调节
+   - 自动处理反馈
+   - 无手动按钮干扰
+
+#### 组件结构（改进后）：
+```
+demo/
+├── composables/
+│   ├── useAutoProcessing.js      # 自动处理逻辑（防抖+异步锁）
+│   ├── useImageProcessing.js     # 图像处理逻辑
+│   ├── useProcessingParams.js    # 参数管理（纯参数）
+│   └── useFileUpload.js         # 文件上传逻辑
+├── components/
+│   ├── ParameterControl.vue      # 参数控制组件
+│   ├── SplitImageComparison.vue  # 裂像对比组件
+│   └── ImagePreview.vue         # 图像预览组件
+├── App.vue                      # 主组件（UI协调）
+└── AInote.md                    # 本文件
+```
+
+#### 实现效果：
+- ✅ 移除了手动处理按钮
+- ✅ 实现了参数自动更新
+- ✅ 解决了循环依赖问题
+- ✅ 避免了业务逻辑堆砌
+- ✅ 优化了性能和用户体验
+- ✅ 保持了代码的可维护性
+
+### 2024-12-19 样式管理改进 - 解决组件样式冲突
+
+#### 改进目标：
+- 解决ParameterControl组件与全局style.css的样式冲突
+- 使用更具体的CSS类名和样式作用域
+- 实现更好的样式管理和主题化
+- 提升组件的可复用性和维护性
+
+#### 主要修改：
+
+1. **ParameterControl组件重构** (`demo/components/ParameterControl.vue`)：
+   - **类名重构**: 将所有类名改为更具体的 `parameter-*` 前缀
+   - **样式作用域**: 使用 `scoped` 样式，避免全局污染
+   - **CSS变量**: 使用CSS变量实现主题化，提供默认值
+   - **增强交互**: 改进滑块和按钮的悬停、点击效果
+   - **无障碍支持**: 添加焦点状态和高对比度模式支持
+
+2. **App.vue样式协调** (`demo/App.vue`)：
+   - **Checkbox样式**: 创建专门的checkbox控制样式
+   - **类名统一**: 将checkbox相关类名改为 `checkbox-*` 前缀
+   - **样式隔离**: 使用scoped样式，避免与全局样式冲突
+   - **响应式设计**: 添加移动端适配
+
+3. **样式管理改进**：
+   - **命名规范**: 使用语义化的类名前缀
+   - **作用域隔离**: 组件样式使用scoped，避免全局污染
+   - **主题化**: 使用CSS变量实现主题色彩管理
+   - **可访问性**: 支持高对比度模式和减少动画模式
+
+#### 技术改进：
+
+1. **CSS类名重构**：
+   ```css
+   /* 之前 */
+   .control-item { ... }
+   .control-header { ... }
+   
+   /* 现在 */
+   .parameter-control { ... }
+   .parameter-header { ... }
+   ```
+
+2. **样式作用域**：
+   - 使用 `scoped` 样式，避免全局样式干扰
+   - 组件样式完全独立，提高可复用性
+
+3. **CSS变量主题化**：
+   ```css
+   .parameter-control {
+     background: var(--bg-secondary, #3c3c3c);
+     border: 1px solid var(--border-color, #4a4a4a);
+   }
+   ```
+
+4. **增强交互体验**：
+   - 滑块悬停和点击效果
+   - 按钮焦点状态
+   - 禁用状态样式
+
+5. **无障碍支持**：
+   ```css
+   /* 高对比度模式 */
+   @media (prefers-contrast: high) { ... }
+   
+   /* 减少动画模式 */
+   @media (prefers-reduced-motion: reduce) { ... }
+   ```
+
+#### 样式管理优势：
+
+1. **可维护性**：
+   - 清晰的命名规范
+   - 组件样式独立
+   - 易于调试和修改
+
+2. **可复用性**：
+   - 组件样式不依赖全局样式
+   - 可在其他项目中直接使用
+   - 主题化支持
+
+3. **可访问性**：
+   - 支持高对比度模式
+   - 支持减少动画模式
+   - 键盘导航支持
+
+4. **响应式设计**：
+   - 移动端适配
+   - 不同屏幕尺寸支持
+   - 触摸友好的交互
+
+#### 组件结构（改进后）：
+```
+demo/
+├── components/
+│   ├── ParameterControl.vue    # 参数控制组件（样式重构）
+│   ├── SplitImageComparison.vue # 裂像对比组件
+│   └── ImagePreview.vue        # 图像预览组件
+├── App.vue                     # 主组件（样式协调）
+├── style.css                   # 全局样式（减少冲突）
+└── AInote.md                   # 本文件
+```
+
+#### 改进效果：
+- ✅ 解决了样式冲突问题
+- ✅ 提升了组件的可复用性
+- ✅ 实现了更好的主题化管理
+- ✅ 增强了无障碍支持
+- ✅ 改善了用户体验
+- ✅ 提高了代码维护性
+
+### 2024-12-19 实现裂像对比功能
+
+#### 实现目标：
+- 将原有的双面板图像显示改为裂像对比显示
+- 提供直观的原始图像和处理后图像的对比体验
+- 支持拖拽滑块调节对比区域
+- 移除相似度计算功能，专注于图像对比
+
+#### 主要修改：
+
+1. **SplitImageComparison组件** (`demo/components/SplitImageComparison.vue`)：
+   - 创建专门的裂像对比组件
+   - 支持原始图像和处理后图像的并排显示
+   - 实现可拖拽的分割滑块
+   - 使用CSS clip-path实现图像裁剪效果
+   - 支持多种图像格式（字符串、Canvas、Blob等）
+
+2. **ImagePreview组件重构** (`demo/components/ImagePreview.vue`)：
+   - 将原有的双面板显示改为裂像对比显示
+   - 集成SplitImageComparison组件
+   - 移除相似度计算和信息显示功能
+   - 简化组件逻辑，专注于图像预览和上传
+
+3. **技术实现**：
+   - **图像处理**: 支持多种图像源格式的转换
+   - **拖拽交互**: 实现流畅的滑块拖拽体验
+   - **响应式设计**: 支持不同屏幕尺寸的适配
+   - **性能优化**: 使用CSS transform和clip-path实现高效渲染
+
+#### 功能特点：
+
+1. **裂像对比**：
+   - 左右分屏显示原始图像和处理后图像
+   - 可拖拽的垂直分割线
+   - 实时预览对比效果
+
+2. **图像格式支持**：
+   - 字符串URL（DataURL、网络图片）
+   - HTMLCanvasElement对象
+   - Uint8Array/Buffer数据
+   - Blob对象
+
+3. **交互体验**：
+   - 流畅的滑块拖拽
+   - 悬停和点击效果
+   - 响应式设计
+   - 自动内存管理（Blob URL清理）
+
+4. **样式设计**：
+   - 现代化的滑块样式
+   - 统一的主题色彩
+   - 专业的视觉效果
+   - 移动端适配
+
+#### 组件结构：
+```
+demo/
+├── components/
+│   ├── SplitImageComparison.vue  # 裂像对比组件
+│   ├── ParameterControl.vue       # 参数控制组件
+│   └── ImagePreview.vue          # 图像预览组件（已重构）
+├── composables/
+│   ├── useImageProcessing.js      # 图像处理逻辑
+│   ├── useProcessingParams.js     # 参数管理
+│   └── useFileUpload.js          # 文件上传逻辑
+├── utils/
+│   └── imageUtils.js             # 图像处理工具函数
+├── App.vue                       # 主组件
+└── AInote.md                     # 本文件
+```
+
+#### 使用方式：
+1. 上传图像后，自动显示裂像对比界面
+2. 拖拽中间的滑块调节对比区域
+3. 左侧显示原始图像，右侧显示处理后图像
+4. 实时查看去雾效果对比
+
+#### 实现效果：
+- ✅ 直观的裂像对比体验
+- ✅ 流畅的拖拽交互
+- ✅ 支持多种图像格式
+- ✅ 响应式设计
+- ✅ 专业的外观效果
+- ✅ 自动内存管理
+
 ### 2024-12-19 组件拆分和模板优化
 
 #### 拆分目标：

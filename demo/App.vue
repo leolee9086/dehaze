@@ -14,14 +14,7 @@
           <span class="icon">📁</span>
           打开图片
         </button>
-        <button 
-          class="toolbar-btn primary"
-          @click="handleProcessImage" 
-          :disabled="!selectedImage || isProcessing"
-        >
-          <span class="icon">⚡</span>
-          {{ isProcessing ? '处理中...' : '应用去雾' }}
-        </button>
+
         <button 
           class="toolbar-btn"
           @click="resetImage"
@@ -46,37 +39,37 @@
           <h3 class="panel-title">WebGPU去雾参数</h3>
           
           <!-- 自适应模式开关 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>
+          <div class="checkbox-control">
+            <div class="checkbox-header">
+              <label class="checkbox-label">
                 <input 
                   type="checkbox" 
                   v-model="params.adaptiveMode"
                   :disabled="isProcessing"
-                  style="margin-right: 8px;"
+                  class="checkbox-input"
                 />
                 全局自适应模式
               </label>
             </div>
-            <div class="control-hint" v-if="params.adaptiveMode">
+            <div class="checkbox-hint" v-if="params.adaptiveMode">
               根据整体雾强度自动调整参数
             </div>
           </div>
           
           <!-- 空间自适应模式开关 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>
+          <div class="checkbox-control">
+            <div class="checkbox-header">
+              <label class="checkbox-label">
                 <input 
                   type="checkbox" 
                   v-model="params.spatialAdaptiveMode"
                   :disabled="isProcessing"
-                  style="margin-right: 8px;"
+                  class="checkbox-input"
                 />
                 空间自适应模式
               </label>
             </div>
-            <div class="control-hint" v-if="params.spatialAdaptiveMode">
+            <div class="checkbox-hint" v-if="params.spatialAdaptiveMode">
               根据每个位置的雾强度分布调整参数
             </div>
           </div>
@@ -113,19 +106,19 @@
           <h3 class="panel-title">图像增强选项</h3>
           
           <!-- 增强功能开关 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>
+          <div class="checkbox-control">
+            <div class="checkbox-header">
+              <label class="checkbox-label">
                 <input 
                   type="checkbox" 
                   v-model="params.enhancementOptions.enableEnhancement"
                   :disabled="isProcessing"
-                  style="margin-right: 8px;"
+                  class="checkbox-input"
                 />
                 启用饱和度和对比度增强
               </label>
             </div>
-            <div class="control-hint" v-if="params.enhancementOptions.enableEnhancement">
+            <div class="checkbox-hint" v-if="params.enhancementOptions.enableEnhancement">
               对去雾后的图像进行饱和度和对比度增强
             </div>
           </div>
@@ -276,19 +269,19 @@
 </template>
 
 <script setup>
-import { ref, nextTick, computed } from 'vue'
+import { ref, nextTick, computed, onUnmounted, watch } from 'vue'
 import { useImageProcessing } from './composables/useImageProcessing.js'
 import { useProcessingParams } from './composables/useProcessingParams.js'
+import { useAutoProcessing } from './composables/useAutoProcessing.js'
 import { useFileUpload } from './composables/useFileUpload.js'
 import ParameterControl from './components/ParameterControl.vue'
 import ImagePreview from './components/ImagePreview.vue'
-
 // 使用组合式函数
 const {
   selectedImage,
   originalImage,
   processedImage,
-  isProcessing,
+  isProcessing: imageProcessing,
   error,
   successMessage,
   processingTime,
@@ -302,6 +295,7 @@ const {
   resetImage
 } = useImageProcessing()
 
+// 初始化参数管理
 const {
   params,
   getAdaptiveStrengthDescription,
@@ -310,6 +304,72 @@ const {
   getBrightnessDescription,
   getColorBalanceDescription
 } = useProcessingParams()
+
+// 创建自动处理逻辑
+const { isProcessing, createAutoProcessor, cleanup } = useAutoProcessing()
+
+// 创建处理函数
+const processWithParams = async () => {
+  if (!selectedImage.value) return
+  
+  await processImage({
+    windowSize: params.windowSize,
+    topRatio: params.topRatio,
+    omega: params.omega,
+    t0: params.t0,
+    adaptiveMode: params.adaptiveMode,
+    spatialAdaptiveMode: params.spatialAdaptiveMode,
+    adaptiveStrength: params.adaptiveStrength,
+    adaptiveOptions: params.adaptiveOptions,
+    enhancementOptions: params.enhancementOptions
+  })
+}
+
+// 创建自动处理器
+const autoProcessor = createAutoProcessor(processWithParams)
+
+// 监听参数变化，自动触发处理
+watch(
+  () => [
+    params.omega,
+    params.t0,
+    params.windowSize,
+    params.topRatio,
+    params.adaptiveMode,
+    params.spatialAdaptiveMode,
+    params.adaptiveStrength
+  ],
+  () => {
+    if (selectedImage.value) {
+      autoProcessor()
+    }
+  },
+  { deep: true }
+)
+
+// 监听自适应选项变化
+watch(
+  () => params.adaptiveOptions,
+  () => {
+    if (selectedImage.value) {
+      autoProcessor()
+    }
+  },
+  { deep: true }
+)
+
+// 监听增强选项变化
+watch(
+  () => params.enhancementOptions,
+  () => {
+    if (selectedImage.value) {
+      autoProcessor()
+    }
+  },
+  { deep: true }
+)
+
+
 
 // 定义参数控制组件的参数
 const basicParams = computed(() => [
@@ -429,7 +489,7 @@ const handleFileUpload = (file) => {
   }
 }
 
-// 参数更新函数
+// 参数更新函数 - 直接更新params，自动触发处理
 const updateBasicParam = (key, value) => {
   params[key] = value
 }
@@ -456,33 +516,94 @@ const triggerFileInputWrapper = () => {
     imagePreviewRef.value.fileInput.click()
   }
 }
-
-// Canvas引用
-const processedCanvas = ref(null)
 const imagePreviewRef = ref(null)
 
-// 处理图像的函数包装器
-const handleProcessImage = async () => {
-  await processImage({
-    windowSize: params.windowSize,
-    topRatio: params.topRatio,
-    omega: params.omega,
-    t0: params.t0,
-    adaptiveMode: params.adaptiveMode,
-    spatialAdaptiveMode: params.spatialAdaptiveMode,
-    adaptiveStrength: params.adaptiveStrength,
-    adaptiveOptions: params.adaptiveOptions,
-    enhancementOptions: params.enhancementOptions
-  })
+// 组件卸载时清理
+onUnmounted(() => {
+  cleanup()
+})
 
-  // 在下一个tick中绘制canvas内容
-  await nextTick()
-  if (imagePreviewRef.value && processedImage.value) {
-    const canvas = imagePreviewRef.value.$refs.processedCanvas
-    if (canvas) {
-      const ctx = canvas.getContext('2d')
-      ctx.drawImage(processedImage.value, 0, 0)
-    }
+
+</script>
+
+<style scoped>
+/* Checkbox控制样式 - 紧凑版本 */
+.checkbox-control {
+  margin-bottom: 0.75rem;
+  padding: 0.5rem;
+  background: #3c3c3c;
+  border-radius: 4px;
+  border: 1px solid #4a4a4a;
+}
+
+.checkbox-header {
+  margin-bottom: 0.4rem;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  color: #e0e0e0;
+  font-size: 0.8rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-input {
+  width: 14px;
+  height: 14px;
+  margin-right: 0.4rem;
+  accent-color: #0078d4;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.checkbox-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.checkbox-input:focus {
+  outline: 2px solid #0078d4;
+  outline-offset: 2px;
+}
+
+.checkbox-hint {
+  font-size: 0.7rem;
+  color: #888888;
+  line-height: 1.3;
+  margin-top: 0.2rem;
+  padding-left: 1.2rem;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .checkbox-control {
+    padding: 0.4rem;
+  }
+  
+  .checkbox-label {
+    font-size: 0.75rem;
+  }
+  
+  .checkbox-input {
+    width: 16px;
+    height: 16px;
   }
 }
-</script> 
+
+/* 高对比度模式支持 */
+@media (prefers-contrast: high) {
+  .checkbox-input {
+    border-width: 2px;
+  }
+}
+
+/* 减少动画模式支持 */
+@media (prefers-reduced-motion: reduce) {
+  .checkbox-input {
+    transition: none;
+  }
+}
+</style> 
