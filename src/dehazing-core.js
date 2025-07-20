@@ -64,13 +64,14 @@ export const computeDarkChannelGPU = async (device, inputTexture, width, height,
 };
 
 /**
- * 估计大气光 (CPU版本，用于简化)
+ * 估计大气光 (CPU版本，支持分别估计RGB通道)
  * @param {ImageData} imageData - 输入图像数据
  * @param {Uint8ClampedArray} darkChannel - 暗通道图像
  * @param {number} topRatio - 取前topRatio%的像素，默认为0.1
- * @returns {number} 估计的大气光值
+ * @param {string} channel - 指定通道，'r', 'g', 'b', 'luminance' 或 'all'，默认为'luminance'
+ * @returns {number|Object} 估计的大气光值，channel为'all'时返回RGB对象
  */
-export const estimateAtmosphericLight = (imageData, darkChannel, topRatio = 0.1) => {
+export const estimateAtmosphericLight = (imageData, darkChannel, topRatio = 0.1, channel = 'luminance') => {
   const { data, width, height } = imageData;
   const totalPixels = width * height;
   const topCount = Math.floor(totalPixels * topRatio);
@@ -84,20 +85,62 @@ export const estimateAtmosphericLight = (imageData, darkChannel, topRatio = 0.1)
   // 按暗通道值降序排序
   indices.sort((a, b) => darkChannel[b] - darkChannel[a]);
   
-  let maxIntensity = 0;
-  
-  // 在前topRatio%的像素中寻找最亮的像素
-  for (let i = 0; i < topCount; i++) {
-    const idx = indices[i];
-    const pixelIdx = idx * 4;
-    const intensity = Math.max(data[pixelIdx], data[pixelIdx + 1], data[pixelIdx + 2]);
+  if (channel === 'all') {
+    // 分别估计RGB通道的大气光
+    let maxIntensityR = 0, maxIntensityG = 0, maxIntensityB = 0;
     
-    if (intensity > maxIntensity) {
-      maxIntensity = intensity;
+    // 在前topRatio%的像素中寻找最亮的像素
+    for (let i = 0; i < topCount; i++) {
+      const idx = indices[i];
+      const pixelIdx = idx * 4;
+      const r = data[pixelIdx];
+      const g = data[pixelIdx + 1];
+      const b = data[pixelIdx + 2];
+      
+      if (r > maxIntensityR) maxIntensityR = r;
+      if (g > maxIntensityG) maxIntensityG = g;
+      if (b > maxIntensityB) maxIntensityB = b;
     }
+    
+    return {
+      r: maxIntensityR / 255,
+      g: maxIntensityG / 255,
+      b: maxIntensityB / 255,
+      luminance: (maxIntensityR * 0.299 + maxIntensityG * 0.587 + maxIntensityB * 0.114) / 255
+    };
+  } else {
+    let maxIntensity = 0;
+    
+    // 在前topRatio%的像素中寻找最亮的像素
+    for (let i = 0; i < topCount; i++) {
+      const idx = indices[i];
+      const pixelIdx = idx * 4;
+      let intensity;
+      
+      switch (channel) {
+        case 'r':
+          intensity = data[pixelIdx];
+          break;
+        case 'g':
+          intensity = data[pixelIdx + 1];
+          break;
+        case 'b':
+          intensity = data[pixelIdx + 2];
+          break;
+        case 'luminance':
+        default:
+          // 使用人眼亮度权重
+          intensity = data[pixelIdx] * 0.299 + data[pixelIdx + 1] * 0.587 + data[pixelIdx + 2] * 0.114;
+          break;
+      }
+      
+      if (intensity > maxIntensity) {
+        maxIntensity = intensity;
+      }
+    }
+    
+    return maxIntensity / 255; // 归一化到0-1范围
   }
-  
-  return maxIntensity / 255; // 归一化到0-1范围
 };
 
 /**
@@ -223,18 +266,18 @@ export const estimateSpatialAdaptiveTransmissionGPU = async (device, darkChannel
 };
 
 /**
- * 恢复无雾图像 (WebGPU版本)
+ * 恢复无雾图像 (WebGPU版本，改进版支持分别的RGB大气光)
  * @param {GPUDevice} device - WebGPU设备
  * @param {GPUTexture} inputTexture - 输入纹理
  * @param {GPUBuffer} transmissionBuffer - 透射率缓冲区
- * @param {number} atmosphericLight - 大气光值
+ * @param {Object} atmosphericLight - 大气光值对象，包含r, g, b, luminance
  * @param {number} width - 图像宽度
  * @param {number} height - 图像高度
  * @param {number} t0 - 最小透射率阈值
  * @returns {Promise<GPUBuffer>} 去雾后的缓冲区
  */
 export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, atmosphericLight, width, height, t0 = 0.1) => {
-  console.log(`开始图像恢复: ${width}x${height}, 大气光: ${atmosphericLight}, t0: ${t0}`);
+  console.log(`开始图像恢复: ${width}x${height}, 大气光: ${JSON.stringify(atmosphericLight)}, t0: ${t0}`);
   
   // 验证输入纹理数据
   const testTextureBuffer = device.createBuffer({
@@ -290,12 +333,33 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   device.queue.writeBuffer(outputBuffer, 0, initData);
   
   const uniformBuffer = device.createBuffer({
-    size: 16, // 4 * f32
+    size: 32, // 8 * f32 (7个值 + 1个填充，确保32字节对齐)
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
   });
   
+  // 处理大气光值，支持兼容旧版本
+  let atmosphericLightR, atmosphericLightG, atmosphericLightB, atmosphericLightLuminance;
+  
+  if (typeof atmosphericLight === 'object' && atmosphericLight.r !== undefined) {
+    // 新版本：分别的RGB大气光
+    atmosphericLightR = atmosphericLight.r;
+    atmosphericLightG = atmosphericLight.g;
+    atmosphericLightB = atmosphericLight.b;
+    atmosphericLightLuminance = atmosphericLight.luminance;
+  } else {
+    // 兼容旧版本：使用单一大气光值
+    const singleAtmosphericLight = atmosphericLight;
+    atmosphericLightR = singleAtmosphericLight;
+    atmosphericLightG = singleAtmosphericLight;
+    atmosphericLightB = singleAtmosphericLight;
+    atmosphericLightLuminance = singleAtmosphericLight;
+  }
+  
   // 修复uniform数据格式：全部使用f32
-  const uniformData = new Float32Array([width, height, atmosphericLight, t0]);
+  const uniformData = new Float32Array([
+    width, height, atmosphericLightR, atmosphericLightG, 
+    atmosphericLightB, atmosphericLightLuminance, t0
+  ]);
   device.queue.writeBuffer(uniformBuffer, 0, uniformData);
   
   console.log('Uniform数据:', uniformData);

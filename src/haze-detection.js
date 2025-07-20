@@ -111,17 +111,22 @@ export const computeAdaptiveParameters = (darkStats, atmosphericLight, userOmega
     atmosphericWeight * atmosphericFactor +
     (1 - hazeWeight - atmosphericWeight) * (contrastFactor + uniformityFactor) / 2;
   
-  // 应用自适应强度调整 - 使用更有效的方法
+  // 基于雾强度分布进行相对调整
+  // 使用雾强度作为基准，根据adaptiveStrength进行相对增强或减弱
   let adjustedAdaptiveFactor;
   if (adaptiveStrength < 1.0) {
-    // 保守模式：减弱自适应效果
-    adjustedAdaptiveFactor = adaptiveFactor * adaptiveStrength;
+    // 保守模式：基于雾强度相对减弱自适应效果
+    // 雾强度越高，减弱效果越明显
+    const reductionFactor = 1.0 - adaptiveStrength;
+    adjustedAdaptiveFactor = adaptiveFactor * (1.0 - reductionFactor * adaptiveFactor);
   } else if (adaptiveStrength > 1.0) {
-    // 激进模式：增强自适应效果
-    const enhancement = adaptiveStrength - 1.0;
-    adjustedAdaptiveFactor = Math.min(1.0, adaptiveFactor + enhancement * 0.3);
+    // 激进模式：基于雾强度相对增强自适应效果
+    // 雾强度越高，增强效果越明显
+    const enhancementFactor = adaptiveStrength - 1.0;
+    const relativeEnhancement = enhancementFactor * adaptiveFactor;
+    adjustedAdaptiveFactor = Math.min(1.0, adaptiveFactor + relativeEnhancement);
   } else {
-    // 标准模式
+    // 标准模式：保持原始自适应因子
     adjustedAdaptiveFactor = adaptiveFactor;
   }
   

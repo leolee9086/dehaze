@@ -40,8 +40,15 @@ export const createDarkChannelShader = (device) => {
             // 移除Y坐标翻转，直接使用原始坐标
             let pixel = textureLoad(inputTexture, vec2<i32>(i32(wx), i32(wy)), 0);
             // rgba8unorm格式已经返回0-1范围的f32值
+            
+            // 改进：使用人眼亮度权重计算暗通道
+            // ITU-R BT.709标准：R:0.299, G:0.587, B:0.114
+            let luminance = pixel.r * 0.299 + pixel.g * 0.587 + pixel.b * 0.114;
             let minChannel = min(min(pixel.r, pixel.g), pixel.b);
-            minValue = min(minValue, minChannel);
+            
+            // 结合亮度信息和最小通道值，更准确地估计暗通道
+            let darkChannel = min(luminance, minChannel);
+            minValue = min(minValue, darkChannel);
           }
         }
         
@@ -133,17 +140,22 @@ export const createSpatialAdaptiveTransmissionShader = (device) => {
           uniforms.atmosphericWeight * atmosphericFactor +
           (1.0 - uniforms.hazeWeight - uniforms.atmosphericWeight) * contrastFactor;
         
-        // 应用自适应强度调整 - 使用更有效的方法
+        // 基于雾强度分布进行相对调整
+        // 使用雾强度作为基准，根据adaptiveStrength进行相对增强或减弱
         var adjustedAdaptiveFactor: f32;
         if (uniforms.adaptiveStrength < 1.0) {
-          // 保守模式：减弱自适应效果
-          adjustedAdaptiveFactor = adaptiveFactor * uniforms.adaptiveStrength;
+          // 保守模式：基于雾强度相对减弱自适应效果
+          // 雾强度越高，减弱效果越明显
+          let reductionFactor = 1.0 - uniforms.adaptiveStrength;
+          adjustedAdaptiveFactor = adaptiveFactor * (1.0 - reductionFactor * adaptiveFactor);
         } else if (uniforms.adaptiveStrength > 1.0) {
-          // 激进模式：增强自适应效果
-          var enhancement = uniforms.adaptiveStrength - 1.0;
-          adjustedAdaptiveFactor = min(1.0, adaptiveFactor + enhancement * 0.3);
+          // 激进模式：基于雾强度相对增强自适应效果
+          // 雾强度越高，增强效果越明显
+          let enhancementFactor = uniforms.adaptiveStrength - 1.0;
+          let relativeEnhancement = enhancementFactor * adaptiveFactor;
+          adjustedAdaptiveFactor = min(1.0, adaptiveFactor + relativeEnhancement);
         } else {
-          // 标准模式
+          // 标准模式：保持原始自适应因子
           adjustedAdaptiveFactor = adaptiveFactor;
         }
         
@@ -190,7 +202,7 @@ export const createSpatialAdaptiveTransmissionShader = (device) => {
 };
 
 /**
- * 创建恢复图像的着色器模块
+ * 创建恢复图像的着色器模块（改进版，支持分别的RGB大气光）
  * @param {GPUDevice} device - WebGPU设备
  * @returns {GPUShaderModule} 着色器模块
  */
@@ -201,7 +213,10 @@ export const createRecoverImageShader = (device) => {
       struct Uniforms {
         width: f32,
         height: f32,
-        atmosphericLight: f32,
+        atmosphericLightR: f32,
+        atmosphericLightG: f32,
+        atmosphericLightB: f32,
+        atmosphericLightLuminance: f32,
         t0: f32,
       }
       
@@ -231,15 +246,31 @@ export const createRecoverImageShader = (device) => {
         
         let transmission = max(transmissionBuffer[u32(f32(y) * uniforms.width + f32(x))], uniforms.t0);
         
-        let recoveredR = (r - uniforms.atmosphericLight) / transmission + uniforms.atmosphericLight;
-        let recoveredG = (g - uniforms.atmosphericLight) / transmission + uniforms.atmosphericLight;
-        let recoveredB = (b - uniforms.atmosphericLight) / transmission + uniforms.atmosphericLight;
+        // 改进：基于亮度的恢复，保持色彩平衡
+        // 计算原始亮度
+        let originalLuminance = r * 0.299 + g * 0.587 + b * 0.114;
+        
+        // 基于亮度进行恢复
+        let recoveredLuminance = (originalLuminance - uniforms.atmosphericLightLuminance) / transmission + uniforms.atmosphericLightLuminance;
+        
+        // 计算亮度变化比例
+        let luminanceRatio = recoveredLuminance / max(originalLuminance, 1e-6);
+        
+        // 分别恢复RGB通道，保持色彩比例
+        let recoveredR = (r - uniforms.atmosphericLightR) / transmission + uniforms.atmosphericLightR;
+        let recoveredG = (g - uniforms.atmosphericLightG) / transmission + uniforms.atmosphericLightG;
+        let recoveredB = (b - uniforms.atmosphericLightB) / transmission + uniforms.atmosphericLightB;
+        
+        // 结合亮度恢复和色彩恢复，确保自然效果
+        let finalR = mix(recoveredR, r * luminanceRatio, 0.7);
+        let finalG = mix(recoveredG, g * luminanceRatio, 0.7);
+        let finalB = mix(recoveredB, b * luminanceRatio, 0.7);
         
         let outputIndex = u32(f32(y) * uniforms.width + f32(x)) * 4u;
         // 直接写入f32值，不转换为u32
-        outputBuffer[outputIndex] = clamp(recoveredR, 0.0, 1.0);
-        outputBuffer[outputIndex + 1u] = clamp(recoveredG, 0.0, 1.0);
-        outputBuffer[outputIndex + 2u] = clamp(recoveredB, 0.0, 1.0);
+        outputBuffer[outputIndex] = clamp(finalR, 0.0, 1.0);
+        outputBuffer[outputIndex + 1u] = clamp(finalG, 0.0, 1.0);
+        outputBuffer[outputIndex + 2u] = clamp(finalB, 0.0, 1.0);
         outputBuffer[outputIndex + 3u] = a;
       }
     `

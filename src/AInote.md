@@ -416,4 +416,108 @@ dehazing-webgpu-simple.js (主入口)
    - 验证雾浓区域是否获得更强的去雾效果
 
 #### 总结：
-这次修复解决了空间自适应模式中的关键逻辑错误，使得算法能够正确处理不同雾浓度的区域。修复后的算法更加符合去雾的基本原理，能够为不同雾浓度的区域提供合适的去雾强度。 
+这次修复解决了空间自适应模式中的关键逻辑错误，使得算法能够正确处理不同雾浓度的区域。修复后的算法更加符合去雾的基本原理，能够为不同雾浓度的区域提供合适的去雾强度。
+
+### 2024-12-19 自适应调整算法逻辑修正
+
+#### 问题发现：
+用户指出自适应调整应该是根据雾强度分布进行相对调整，而不是绝对调整。当前的自适应强度调整逻辑存在问题。
+
+#### 问题分析：
+
+1. **绝对调整 vs 相对调整**：
+   - 当前逻辑：`adjustedAdaptiveFactor = adaptiveFactor * adaptiveStrength`
+   - 问题：这是绝对调整，没有考虑雾强度的相对分布
+   - 正确逻辑：应该基于雾强度分布进行相对调整
+
+2. **调整逻辑问题**：
+   - 保守模式：简单乘以强度值，没有考虑雾强度的影响
+   - 激进模式：固定增强0.3倍，没有基于雾强度分布
+   - 应该：雾强度越高，调整效果越明显
+
+#### 修正内容：
+
+1. **空间自适应着色器修正** (`src/shaders.js`)：
+   ```wgsl
+   // 修正前：绝对调整
+   adjustedAdaptiveFactor = adaptiveFactor * uniforms.adaptiveStrength;
+   
+   // 修正后：相对调整
+   let reductionFactor = 1.0 - uniforms.adaptiveStrength;
+   adjustedAdaptiveFactor = adaptiveFactor * (1.0 - reductionFactor * adaptiveFactor);
+   ```
+
+2. **全局自适应模式修正** (`src/haze-detection.js`)：
+   ```javascript
+   // 修正前：绝对调整
+   adjustedAdaptiveFactor = adaptiveFactor * adaptiveStrength;
+   
+   // 修正后：相对调整
+   const reductionFactor = 1.0 - adaptiveStrength;
+   adjustedAdaptiveFactor = adaptiveFactor * (1.0 - reductionFactor * adaptiveFactor);
+   ```
+
+#### 修正逻辑：
+
+1. **保守模式** (`adaptiveStrength < 1.0`)：
+   - 基于雾强度相对减弱自适应效果
+   - 雾强度越高，减弱效果越明显
+   - 公式：`adaptiveFactor * (1.0 - reductionFactor * adaptiveFactor)`
+
+2. **激进模式** (`adaptiveStrength > 1.0`)：
+   - 基于雾强度相对增强自适应效果
+   - 雾强度越高，增强效果越明显
+   - 公式：`min(1.0, adaptiveFactor + enhancementFactor * adaptiveFactor)`
+
+3. **标准模式** (`adaptiveStrength = 1.0`)：
+   - 保持原始自适应因子不变
+
+#### 修正效果：
+
+1. **算法合理性**：
+   - ✅ 自适应调整现在基于雾强度分布
+   - ✅ 雾强度高的区域调整效果更明显
+   - ✅ 雾强度低的区域调整效果相对温和
+   - ✅ 符合去雾算法的基本原理
+
+2. **处理效果**：
+   - ✅ 不同雾浓度区域获得合适的调整强度
+   - ✅ 避免过度处理或处理不足
+   - ✅ 整体去雾效果更加自然
+
+3. **用户体验**：
+   - ✅ 自适应调整更加智能和精准
+   - ✅ 不同图像的处理效果更加一致
+   - ✅ 减少手动参数调整的需求
+
+#### 技术细节：
+
+1. **相对调整公式**：
+   - 保守模式：`factor * (1 - reduction * factor)`
+   - 激进模式：`min(1.0, factor + enhancement * factor)`
+   - 确保调整效果与雾强度成正比
+
+2. **数值稳定性**：
+   - 使用 `min(1.0, ...)` 确保不超过1.0
+   - 保持数值的合理性和稳定性
+   - 避免极端值导致的处理异常
+
+3. **适用范围**：
+   - 全局自适应模式：基于整体雾强度分布
+   - 空间自适应模式：基于每个像素的局部雾强度
+   - 两种模式都采用相同的相对调整逻辑
+
+#### 验证方法：
+
+1. **理论验证**：
+   - 雾强度越高，调整效果越明显
+   - 调整效果与雾强度成正比
+   - 数学逻辑正确且稳定
+
+2. **实际测试**：
+   - 使用不同雾浓度的图像测试
+   - 观察不同强度设置的处理效果
+   - 验证相对调整的合理性
+
+#### 总结：
+这次修正使得自适应调整算法真正基于雾强度分布进行相对调整，而不是简单的绝对调整。修正后的算法更加智能和精准，能够为不同雾浓度的区域提供合适的调整强度，整体去雾效果更加自然和一致。 

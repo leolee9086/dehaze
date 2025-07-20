@@ -91,7 +91,7 @@
               type="range" 
               v-model.number="params.adaptiveStrength" 
               min="0.5" 
-              max="10" 
+              max="2.0" 
               step="0.1"
               :disabled="isProcessing"
             />
@@ -132,6 +132,113 @@
             />
             <div class="control-hint">预设雾浓度阈值，防止过度去雾</div>
           </div>
+
+          <!-- 暗通道窗口大小 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>暗通道窗口大小</label>
+              <span class="value">{{ params.windowSize }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.windowSize" 
+              min="1" 
+              max="31" 
+              step="2"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">暗通道计算的窗口大小，影响细节保留</div>
+          </div>
+
+          <!-- 大气光估计比例 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>大气光估计比例</label>
+              <span class="value">{{ params.topRatio }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.topRatio" 
+              min="0.01" 
+              max="0.5" 
+              step="0.01"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">用于估计大气光的像素比例</div>
+          </div>
+        </div>
+
+        <!-- 自适应参数高级设置 -->
+        <div v-if="params.adaptiveMode || params.spatialAdaptiveMode" class="panel">
+          <h3 class="panel-title">自适应参数高级设置</h3>
+          
+          <!-- Omega调整范围 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>Omega调整范围</label>
+              <span class="value">{{ params.adaptiveOptions.omegaAdjustRange }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.adaptiveOptions.omegaAdjustRange" 
+              min="0.05" 
+              max="0.5" 
+              step="0.01"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">自适应模式下omega的调整范围</div>
+          </div>
+
+          <!-- T0调整范围 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>T0调整范围</label>
+              <span class="value">{{ params.adaptiveOptions.t0AdjustRange }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.adaptiveOptions.t0AdjustRange" 
+              min="0.01" 
+              max="0.2" 
+              step="0.01"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">自适应模式下t0的调整范围</div>
+          </div>
+
+          <!-- 雾强度权重 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>雾强度权重</label>
+              <span class="value">{{ params.adaptiveOptions.hazeWeight }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.adaptiveOptions.hazeWeight" 
+              min="0.1" 
+              max="0.9" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">雾强度在自适应计算中的权重</div>
+          </div>
+
+          <!-- 大气光权重 -->
+          <div class="control-item">
+            <div class="control-header">
+              <label>大气光权重</label>
+              <span class="value">{{ params.adaptiveOptions.atmosphericWeight }}</span>
+            </div>
+            <input 
+              type="range" 
+              v-model.number="params.adaptiveOptions.atmosphericWeight" 
+              min="0.1" 
+              max="0.9" 
+              step="0.1"
+              :disabled="isProcessing"
+            />
+            <div class="control-hint">大气光在自适应计算中的权重</div>
+          </div>
         </div>
         
         <!-- 雾强度检测结果 -->
@@ -168,6 +275,33 @@
                 <span class="stat-label">对比度比率:</span>
                 <span class="stat-value">{{ (hazeDetectionResult.stats.contrastRatio * 100).toFixed(1) }}%</span>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RGB大气光检测结果 -->
+        <div v-if="processingResult && processingResult.atmosphericLight" class="panel">
+          <h3 class="panel-title">RGB大气光检测</h3>
+          <div class="atmospheric-light-info">
+            <div class="stat-item">
+              <span class="stat-label">红色通道:</span>
+              <span class="stat-value">{{ (processingResult.atmosphericLight.r * 255).toFixed(0) }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">绿色通道:</span>
+              <span class="stat-value">{{ (processingResult.atmosphericLight.g * 255).toFixed(0) }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">蓝色通道:</span>
+              <span class="stat-value">{{ (processingResult.atmosphericLight.b * 255).toFixed(0) }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">亮度通道:</span>
+              <span class="stat-value">{{ (processingResult.atmosphericLight.luminance * 255).toFixed(0) }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">色彩平衡:</span>
+              <span class="stat-value">{{ getColorBalanceDescription(processingResult.atmosphericLight) }}</span>
             </div>
           </div>
         </div>
@@ -281,7 +415,8 @@ export default {
     })
 
     const params = reactive({
-      windowSize: 1, // 固定使用最精细的窗口大小
+      windowSize: 15, // 暗通道窗口大小
+      topRatio: 0.1, // 大气光估计比例
       omega: 0.95,
       t0: 0.1,
       adaptiveMode: false, // 自适应模式
@@ -377,6 +512,19 @@ export default {
       return '极强调整 - 最大自适应'
     }
 
+    const getColorBalanceDescription = (atmosphericLight) => {
+      const { r, g, b } = atmosphericLight
+      const maxChannel = Math.max(r, g, b)
+      const minChannel = Math.min(r, g, b)
+      const range = maxChannel - minChannel
+      
+      if (range < 0.1) return '平衡 - 各通道差异小'
+      if (b > r && b > g) return '偏蓝 - 蓝色通道较强'
+      if (r > g && r > b) return '偏红 - 红色通道较强'
+      if (g > r && g > b) return '偏绿 - 绿色通道较强'
+      return '混合 - 多通道平衡'
+    }
+
     const processImage = async () => {
       if (!selectedImage.value) return
 
@@ -404,6 +552,7 @@ export default {
         
         const result = await dehazeImageWebGPUSimple(imageData, {
           windowSize: params.windowSize,
+          topRatio: params.topRatio,
           omega: params.omega,
           t0: params.t0,
           adaptiveMode: params.adaptiveMode,
@@ -474,7 +623,8 @@ export default {
       resetImage,
       hazeDetectionResult,
       processingResult,
-      getAdaptiveStrengthDescription
+      getAdaptiveStrengthDescription,
+      getColorBalanceDescription
     }
   }
 }

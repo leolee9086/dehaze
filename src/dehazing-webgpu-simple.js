@@ -107,6 +107,10 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     const atmosphericLight = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio);
     console.log(`大气光估计完成: ${atmosphericLight}`);
     
+    // 改进：使用分别的RGB大气光估计
+    const atmosphericLightRGB = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio, 'all');
+    console.log(`RGB大气光估计完成:`, atmosphericLightRGB);
+    
     // 步骤3.5: 自适应雾强度检测和omega、t0计算
     let finalOmega = omega;
     let finalT0 = t0;
@@ -114,7 +118,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     
     if (adaptiveMode) {
       console.log('启用自适应模式，开始雾强度检测...');
-      adaptiveInfo = detectHazeAndAdapt(darkChannelArray, atmosphericLight, width, height, omega, t0, {
+      adaptiveInfo = detectHazeAndAdapt(darkChannelArray, atmosphericLightRGB.luminance, width, height, omega, t0, {
         ...adaptiveOptions,
         adaptiveStrength
       });
@@ -134,13 +138,13 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     let transmissionBuffer;
     if (spatialAdaptiveMode) {
       console.log('启用空间自适应模式，开始逐像素自适应透射率估计...');
-      transmissionBuffer = await estimateSpatialAdaptiveTransmissionGPU(device, darkChannelBuffer, atmosphericLight, width, height, finalOmega, t0, {
+      transmissionBuffer = await estimateSpatialAdaptiveTransmissionGPU(device, darkChannelBuffer, atmosphericLightRGB.luminance, width, height, finalOmega, t0, {
         ...adaptiveOptions,
         adaptiveStrength
       });
       console.log('空间自适应透射率估计完成');
     } else {
-      transmissionBuffer = await estimateTransmissionGPU(device, darkChannelBuffer, atmosphericLight, width, height, finalOmega);
+      transmissionBuffer = await estimateTransmissionGPU(device, darkChannelBuffer, atmosphericLightRGB.luminance, width, height, finalOmega);
     console.log('透射率估计完成');
     }
     
@@ -155,7 +159,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       console.log(`空间自适应模式，使用调整后的t0: ${finalT0.toFixed(3)} (原始: ${t0})`);
     }
     
-    const outputBuffer = await recoverImageGPU(device, inputTexture, transmissionBuffer, atmosphericLight, width, height, finalT0);
+    const outputBuffer = await recoverImageGPU(device, inputTexture, transmissionBuffer, atmosphericLightRGB, width, height, finalT0);
     console.log('图像恢复完成，输出缓冲区大小:', outputBuffer.size, '预期大小:', width * height * 4 * 4);
     
     // 步骤6: 将缓冲区转换为ImageData
@@ -169,7 +173,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       adaptiveInfo,
       originalOmega: omega,
       finalOmega: finalOmega,
-      atmosphericLight,
+      atmosphericLight: atmosphericLightRGB,
       spatialAdaptiveMode
     };
   } catch (error) {
