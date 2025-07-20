@@ -9,6 +9,69 @@
 
 ## 修改记录
 
+### 2024-12-19 组合式API重构和函数拆分
+
+#### 重构目标：
+- 将App.vue改为纯组合式API的script setup语法
+- 拆分组合式函数和工具函数，提高代码组织性
+- 实现关注点分离，便于后续功能扩展
+
+#### 主要修改：
+
+1. **工具函数拆分** (`demo/utils/imageUtils.js`)：
+   - **formatFileSize**: 文件大小格式化函数
+   - **isValidImageFile**: 图像文件类型验证
+   - **loadImage**: 图像加载Promise封装
+   - **createImageDataFromFile**: 从文件创建图像数据
+   - **estimateImageDataSize**: 估算图像数据大小
+
+2. **组合式函数拆分**：
+   - **useImageProcessing** (`demo/composables/useImageProcessing.js`): 图像处理核心逻辑
+   - **useProcessingParams** (`demo/composables/useProcessingParams.js`): 处理参数管理
+   - **useFileUpload** (`demo/composables/useFileUpload.js`): 文件上传和拖拽逻辑
+
+3. **App.vue重构**：
+   - 使用 `<script setup>` 语法
+   - 导入并使用组合式函数
+   - 简化主组件逻辑，专注于UI协调
+   - 移除重复代码，提高可维护性
+
+#### 技术改进：
+
+1. **代码组织优化**：
+   - 纯函数工具分离到 `utils/` 目录
+   - 响应式逻辑分离到 `composables/` 目录
+   - 主组件专注于UI协调和事件处理
+
+2. **函数命名规范**：
+   - 工具函数使用描述性命名
+   - 组合式函数使用 `use` 前缀
+   - 保持函数式编程风格
+
+3. **错误处理改进**：
+   - 文件上传错误处理包装器
+   - 统一的错误状态管理
+   - 更好的用户体验
+
+#### 文件结构（重构后）：
+```
+demo/
+├── composables/
+│   ├── useImageProcessing.js    # 图像处理逻辑
+│   ├── useProcessingParams.js   # 参数管理
+│   └── useFileUpload.js        # 文件上传逻辑
+├── utils/
+│   └── imageUtils.js           # 图像处理工具函数
+├── App.vue                     # 主组件（已重构）
+└── AInote.md                   # 本文件
+```
+
+#### 重构效果：
+- **可维护性**: 代码结构清晰，职责分离
+- **可复用性**: 组合式函数可在其他组件中复用
+- **可测试性**: 纯函数工具便于单元测试
+- **可扩展性**: 为后续功能扩展做好准备
+
 ### 2024-12-19 饱和度和对比度增强功能实现
 
 #### 实现目标：
