@@ -9,6 +9,89 @@
 
 ## 修改记录
 
+### 2024-12-19 组件拆分和模板优化
+
+#### 拆分目标：
+- 拆分重复的参数控制模板为可复用组件
+- 创建图像预览组件，提高代码复用性
+- 使用v-for优化重复模板
+- 实现组件化架构，便于维护和扩展
+
+#### 主要修改：
+
+1. **ParameterControl组件** (`demo/components/ParameterControl.vue`)：
+   - 创建可复用的参数控制组件
+   - 支持滑块、标签、提示等完整功能
+   - 使用CSS变量实现主题化管理
+   - 支持响应式设计和无障碍访问
+
+2. **ImagePreview组件** (`demo/components/ImagePreview.vue`)：
+   - 创建图像预览和上传组件
+   - 支持拖拽上传和文件选择
+   - 处理Canvas和Image元素的显示
+   - 实现响应式布局
+
+3. **App.vue重构**：
+   - 使用v-for优化重复的参数控制模板
+   - 引入ParameterControl和ImagePreview组件
+   - 简化主组件逻辑，专注于状态管理
+   - 移除重复的模板代码
+
+#### 技术改进：
+
+1. **模板优化**：
+   - 使用v-for循环渲染参数控制项
+   - 通过computed属性动态生成参数配置
+   - 实现参数值的双向绑定
+
+2. **组件通信**：
+   - 使用props传递数据
+   - 使用emit发送事件
+   - 使用ref访问子组件方法
+
+3. **样式主题化**：
+   - 使用CSS变量定义主题色彩
+   - 统一的样式命名规范
+   - 响应式设计支持
+
+#### 参数配置结构：
+```javascript
+// 基础参数配置
+const basicParams = computed(() => [
+  { key: 'omega', label: '去雾强度', min: 0.0, max: 1, step: 0.01, hint: '控制去雾的强度', value: params.omega },
+  { key: 't0', label: '雾浓度参考值', min: 0.05, max: 1.1, step: 0.01, hint: '预设雾浓度阈值，防止过度去雾', value: params.t0 },
+  // ... 更多参数
+])
+
+// 增强参数配置
+const enhancementParams = computed(() => [
+  { key: 'saturationEnhancement', label: '饱和度增强', min: 0.0, max: 2.0, step: 0.1, hint: getSaturationDescription(), value: params.enhancementOptions.saturationEnhancement },
+  // ... 更多参数
+])
+```
+
+#### 组件结构（拆分后）：
+```
+demo/
+├── components/
+│   ├── ParameterControl.vue    # 参数控制组件
+│   └── ImagePreview.vue        # 图像预览组件
+├── composables/
+│   ├── useImageProcessing.js   # 图像处理逻辑
+│   ├── useProcessingParams.js  # 参数管理
+│   └── useFileUpload.js        # 文件上传逻辑
+├── utils/
+│   └── imageUtils.js           # 图像处理工具函数
+├── App.vue                     # 主组件（已重构）
+└── AInote.md                   # 本文件
+```
+
+#### 拆分效果：
+- **可维护性**: 组件职责清晰，代码结构更清晰
+- **可复用性**: ParameterControl组件可在其他项目中使用
+- **可扩展性**: 新增参数只需修改配置数组
+- **用户体验**: 统一的交互体验和视觉风格
+
 ### 2024-12-19 组合式API重构和函数拆分
 
 #### 重构目标：

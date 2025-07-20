@@ -8,7 +8,7 @@
       <div class="toolbar-center">
         <button 
           class="toolbar-btn"
-          @click="triggerFileInput"
+          @click="triggerFileInputWrapper"
           :disabled="isProcessing"
         >
           <span class="icon">📁</span>
@@ -82,90 +82,30 @@
           </div>
           
           <!-- 自适应调整强度 -->
-          <div v-if="params.adaptiveMode || params.spatialAdaptiveMode" class="control-item">
-            <div class="control-header">
-              <label>自适应调整强度</label>
-              <span class="value">{{ params.adaptiveStrength }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.adaptiveStrength" 
-              min="0.5" 
-              max="2.0" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">
-              {{ getAdaptiveStrengthDescription() }}
-            </div>
-          </div>
+          <ParameterControl
+            v-if="params.adaptiveMode || params.spatialAdaptiveMode"
+            v-model="params.adaptiveStrength"
+            label="自适应调整强度"
+            :min="0.5"
+            :max="2.0"
+            :step="0.1"
+            :disabled="isProcessing"
+            :hint="getAdaptiveStrengthDescription()"
+          />
           
-          <!-- 手动参数设置 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>去雾强度</label>
-              <span class="value">{{ params.omega }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.omega" 
-              min="0.0" 
-              max="1" 
-              step="0.01"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">控制去雾的强度</div>
-          </div>
-
-          <div class="control-item">
-            <div class="control-header">
-              <label>雾浓度参考值</label>
-              <span class="value">{{ params.t0 }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.t0" 
-              min="0.05" 
-              max="1.1" 
-              step="0.01"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">预设雾浓度阈值，防止过度去雾</div>
-          </div>
-
-          <!-- 暗通道窗口大小 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>暗通道窗口大小</label>
-              <span class="value">{{ params.windowSize }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.windowSize" 
-              min="1" 
-              max="31" 
-              step="2"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">暗通道计算的窗口大小，影响细节保留</div>
-          </div>
-
-          <!-- 大气光估计比例 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>大气光估计比例</label>
-              <span class="value">{{ params.topRatio }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.topRatio" 
-              min="0.01" 
-              max="0.5" 
-              step="0.01"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">用于估计大气光的像素比例</div>
-          </div>
+          <!-- 基础参数控制 -->
+          <ParameterControl
+            v-for="param in basicParams"
+            :key="param.key"
+            :model-value="param.value"
+            @update:model-value="(value) => updateBasicParam(param.key, value)"
+            :label="param.label"
+            :min="param.min"
+            :max="param.max"
+            :step="param.step"
+            :disabled="isProcessing"
+            :hint="param.hint"
+          />
         </div>
 
         <!-- 图像增强选项 -->
@@ -190,135 +130,38 @@
             </div>
           </div>
           
-          <!-- 饱和度增强 -->
-          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
-            <div class="control-header">
-              <label>饱和度增强</label>
-              <span class="value">{{ params.enhancementOptions.saturationEnhancement }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.enhancementOptions.saturationEnhancement" 
-              min="0.0" 
-              max="2.0" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">
-              {{ getSaturationDescription() }}
-            </div>
-          </div>
-          
-          <!-- 对比度增强 -->
-          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
-            <div class="control-header">
-              <label>对比度增强</label>
-              <span class="value">{{ params.enhancementOptions.contrastEnhancement }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.enhancementOptions.contrastEnhancement" 
-              min="0.5" 
-              max="2.0" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">
-              {{ getContrastDescription() }}
-            </div>
-          </div>
-          
-          <!-- 明度增强 -->
-          <div v-if="params.enhancementOptions.enableEnhancement" class="control-item">
-            <div class="control-header">
-              <label>明度增强</label>
-              <span class="value">{{ params.enhancementOptions.brightnessEnhancement }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.enhancementOptions.brightnessEnhancement" 
-              min="0.5" 
-              max="2.0" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">
-              {{ getBrightnessDescription() }}
-            </div>
-          </div>
+          <!-- 增强参数控制 -->
+          <ParameterControl
+            v-if="params.enhancementOptions.enableEnhancement"
+            v-for="param in enhancementParams"
+            :key="param.key"
+            :model-value="param.value"
+            @update:model-value="(value) => updateEnhancementParam(param.key, value)"
+            :label="param.label"
+            :min="param.min"
+            :max="param.max"
+            :step="param.step"
+            :disabled="isProcessing"
+            :hint="param.hint"
+          />
         </div>
 
         <!-- 自适应参数高级设置 -->
         <div v-if="params.adaptiveMode || params.spatialAdaptiveMode" class="panel">
           <h3 class="panel-title">自适应参数高级设置</h3>
           
-          <!-- Omega调整范围 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>Omega调整范围</label>
-              <span class="value">{{ params.adaptiveOptions.omegaAdjustRange }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.adaptiveOptions.omegaAdjustRange" 
-              min="0.05" 
-              max="0.5" 
-              step="0.01"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">自适应模式下omega的调整范围</div>
-          </div>
-
-          <!-- T0调整范围 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>T0调整范围</label>
-              <span class="value">{{ params.adaptiveOptions.t0AdjustRange }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.adaptiveOptions.t0AdjustRange" 
-              min="0.01" 
-              max="0.2" 
-              step="0.01"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">自适应模式下t0的调整范围</div>
-          </div>
-
-          <!-- 雾强度权重 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>雾强度权重</label>
-              <span class="value">{{ params.adaptiveOptions.hazeWeight }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.adaptiveOptions.hazeWeight" 
-              min="0.1" 
-              max="0.9" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">雾强度在自适应计算中的权重</div>
-          </div>
-
-          <!-- 大气光权重 -->
-          <div class="control-item">
-            <div class="control-header">
-              <label>大气光权重</label>
-              <span class="value">{{ params.adaptiveOptions.atmosphericWeight }}</span>
-            </div>
-            <input 
-              type="range" 
-              v-model.number="params.adaptiveOptions.atmosphericWeight" 
-              min="0.1" 
-              max="0.9" 
-              step="0.1"
-              :disabled="isProcessing"
-            />
-            <div class="control-hint">大气光在自适应计算中的权重</div>
-          </div>
+          <ParameterControl
+            v-for="param in adaptiveParams"
+            :key="param.key"
+            :model-value="param.value"
+            @update:model-value="(value) => updateAdaptiveParam(param.key, value)"
+            :label="param.label"
+            :min="param.min"
+            :max="param.max"
+            :step="param.step"
+            :disabled="isProcessing"
+            :hint="param.hint"
+          />
         </div>
         
         <!-- 雾强度检测结果 -->
@@ -405,67 +248,19 @@
 
       <!-- 中央主视图 -->
       <main class="main-view">
-        <!-- 拖拽上传区域 -->
-        <div 
-          v-if="!selectedImage"
-          class="upload-area"
-          :class="{ dragover: isDragOver }"
+        <ImagePreview
+          :original-image="originalImage"
+          :processed-image="processedImage"
+          :image-name="selectedImage?.name"
+          :is-drag-over="isDragOver"
+          @file-select="handleFileSelect"
           @drop="handleDrop"
-          @dragover.prevent="handleDragOver"
-          @dragleave="handleDragLeave"
-          @click="triggerFileInput"
-        >
-          <div class="upload-content">
-            <div class="upload-icon">📷</div>
-            <h3>拖拽图片到此处或点击选择</h3>
-            <p>支持 JPG、PNG、WebP 等格式</p>
-          </div>
-        </div>
-
-        <!-- 图像显示区域 -->
-        <div v-else class="image-container">
-          <div class="image-panel">
-            <h3 class="panel-title">原始图像</h3>
-            <div class="image-wrapper">
-              <img 
-                :src="originalImage" 
-                :alt="selectedImage?.name"
-                class="display-image"
-              />
-            </div>
-          </div>
-
-          <div class="image-panel" v-if="processedImage">
-            <h3 class="panel-title">去雾结果</h3>
-            <div class="image-wrapper">
-              <!-- 如果是canvas对象，直接使用canvas元素 -->
-              <canvas 
-                v-if="isCanvasObject"
-                :width="processedImage.width"
-                :height="processedImage.height"
-                class="display-image"
-                ref="processedCanvas"
-              ></canvas>
-              <!-- 如果是DataURL，使用img元素 -->
-              <img 
-                v-else
-                :src="processedImage" 
-                alt="去雾后的图像"
-                class="display-image"
-              />
-            </div>
-          </div>
-        </div>
+          @drag-over="handleDragOver"
+          @drag-leave="handleDragLeave"
+          @trigger-file-input="triggerFileInputWrapper"
+          ref="imagePreviewRef"
+        />
       </main>
-
-      <!-- 隐藏的文件输入框，始终存在 -->
-      <input 
-        ref="fileInput" 
-        type="file" 
-        accept="image/jpeg,image/jpg,image/png,image/webp,image/gif,image/bmp" 
-        @change="handleFileSelect"
-        style="display: none"
-      />
     </div>
 
     <!-- 消息提示 -->
@@ -481,10 +276,12 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, computed } from 'vue'
 import { useImageProcessing } from './composables/useImageProcessing.js'
 import { useProcessingParams } from './composables/useProcessingParams.js'
 import { useFileUpload } from './composables/useFileUpload.js'
+import ParameterControl from './components/ParameterControl.vue'
+import ImagePreview from './components/ImagePreview.vue'
 
 // 使用组合式函数
 const {
@@ -514,6 +311,115 @@ const {
   getColorBalanceDescription
 } = useProcessingParams()
 
+// 定义参数控制组件的参数
+const basicParams = computed(() => [
+  { 
+    key: 'omega', 
+    label: '去雾强度', 
+    min: 0.0, 
+    max: 1, 
+    step: 0.01, 
+    hint: '控制去雾的强度',
+    value: params.omega
+  },
+  { 
+    key: 't0', 
+    label: '雾浓度参考值', 
+    min: 0.05, 
+    max: 1.1, 
+    step: 0.01, 
+    hint: '预设雾浓度阈值，防止过度去雾',
+    value: params.t0
+  },
+  { 
+    key: 'windowSize', 
+    label: '暗通道窗口大小', 
+    min: 1, 
+    max: 31, 
+    step: 2, 
+    hint: '暗通道计算的窗口大小，影响细节保留',
+    value: params.windowSize
+  },
+  { 
+    key: 'topRatio', 
+    label: '大气光估计比例', 
+    min: 0.01, 
+    max: 0.5, 
+    step: 0.01, 
+    hint: '用于估计大气光的像素比例',
+    value: params.topRatio
+  }
+])
+
+const enhancementParams = computed(() => [
+  { 
+    key: 'saturationEnhancement', 
+    label: '饱和度增强', 
+    min: 0.0, 
+    max: 2.0, 
+    step: 0.1, 
+    hint: getSaturationDescription(),
+    value: params.enhancementOptions.saturationEnhancement
+  },
+  { 
+    key: 'contrastEnhancement', 
+    label: '对比度增强', 
+    min: 0.5, 
+    max: 2.0, 
+    step: 0.1, 
+    hint: getContrastDescription(),
+    value: params.enhancementOptions.contrastEnhancement
+  },
+  { 
+    key: 'brightnessEnhancement', 
+    label: '明度增强', 
+    min: 0.5, 
+    max: 2.0, 
+    step: 0.1, 
+    hint: getBrightnessDescription(),
+    value: params.enhancementOptions.brightnessEnhancement
+  }
+])
+
+const adaptiveParams = computed(() => [
+  { 
+    key: 'omegaAdjustRange', 
+    label: 'Omega调整范围', 
+    min: 0.05, 
+    max: 0.5, 
+    step: 0.01, 
+    hint: '自适应模式下omega的调整范围',
+    value: params.adaptiveOptions.omegaAdjustRange
+  },
+  { 
+    key: 't0AdjustRange', 
+    label: 'T0调整范围', 
+    min: 0.01, 
+    max: 0.2, 
+    step: 0.01, 
+    hint: '自适应模式下t0的调整范围',
+    value: params.adaptiveOptions.t0AdjustRange
+  },
+  { 
+    key: 'hazeWeight', 
+    label: '雾强度权重', 
+    min: 0.1, 
+    max: 0.9, 
+    step: 0.1, 
+    hint: '雾强度在自适应计算中的权重',
+    value: params.adaptiveOptions.hazeWeight
+  },
+  { 
+    key: 'atmosphericWeight', 
+    label: '大气光权重', 
+    min: 0.1, 
+    max: 0.9, 
+    step: 0.1, 
+    hint: '大气光在自适应计算中的权重',
+    value: params.adaptiveOptions.atmosphericWeight
+  }
+])
+
 // 错误处理包装器
 const handleFileUpload = (file) => {
   try {
@@ -523,18 +429,37 @@ const handleFileUpload = (file) => {
   }
 }
 
+// 参数更新函数
+const updateBasicParam = (key, value) => {
+  params[key] = value
+}
+
+const updateEnhancementParam = (key, value) => {
+  params.enhancementOptions[key] = value
+}
+
+const updateAdaptiveParam = (key, value) => {
+  params.adaptiveOptions[key] = value
+}
+
 const {
-  fileInput,
   isDragOver,
-  triggerFileInput,
   handleFileSelect,
   handleDrop,
   handleDragOver,
   handleDragLeave
 } = useFileUpload(handleFileUpload)
 
+// 更新triggerFileInput函数，使用ImagePreview组件的fileInput
+const triggerFileInputWrapper = () => {
+  if (imagePreviewRef.value) {
+    imagePreviewRef.value.fileInput.click()
+  }
+}
+
 // Canvas引用
 const processedCanvas = ref(null)
+const imagePreviewRef = ref(null)
 
 // 处理图像的函数包装器
 const handleProcessImage = async () => {
@@ -552,9 +477,12 @@ const handleProcessImage = async () => {
 
   // 在下一个tick中绘制canvas内容
   await nextTick()
-  if (processedCanvas.value && processedImage.value) {
-    const ctx = processedCanvas.value.getContext('2d')
-    ctx.drawImage(processedImage.value, 0, 0)
+  if (imagePreviewRef.value && processedImage.value) {
+    const canvas = imagePreviewRef.value.$refs.processedCanvas
+    if (canvas) {
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(processedImage.value, 0, 0)
+    }
   }
 }
 </script> 
