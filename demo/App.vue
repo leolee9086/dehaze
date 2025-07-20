@@ -85,9 +85,9 @@
             <input 
               type="range" 
               v-model.number="params.patch" 
-              min="5" 
+              min="1" 
               max="25" 
-              step="2"
+              step="1"
               :disabled="isProcessing"
             />
             <div class="control-hint">影响去雾效果的精细程度</div>
@@ -118,7 +118,7 @@
               type="range" 
               v-model.number="params.t0" 
               min="0.05" 
-              max="0.3" 
+              max="0.9" 
               step="0.01"
               :disabled="isProcessing"
             />

@@ -78,8 +78,8 @@ const createDarkChannelShader = (device) => {
         
         for (var wy = max(0u, y - halfWindow); wy <= min(u32(uniforms.height - 1.0), y + halfWindow); wy++) {
           for (var wx = max(0u, x - halfWindow); wx <= min(u32(uniforms.width - 1.0), x + halfWindow); wx++) {
-            // 注意：textureLoad的Y坐标可能需要翻转
-            let pixel = textureLoad(inputTexture, vec2<i32>(i32(wx), i32(uniforms.height - 1.0 - f32(wy))), 0);
+            // 移除Y坐标翻转，直接使用原始坐标
+            let pixel = textureLoad(inputTexture, vec2<i32>(i32(wx), i32(wy)), 0);
             // rgba8unorm格式已经返回0-1范围的f32值
             let minChannel = min(min(pixel.r, pixel.g), pixel.b);
             minValue = min(minValue, minChannel);
@@ -158,8 +158,8 @@ const createRecoverImageShader = (device) => {
           return;
         }
         
-        // 注意：textureLoad的Y坐标可能需要翻转
-        let pos = vec2<i32>(i32(x), i32(uniforms.height - 1.0 - f32(y)));
+        // 移除Y坐标翻转，直接使用原始坐标
+        let pos = vec2<i32>(i32(x), i32(y));
         let pixel = textureLoad(inputTexture, pos, 0);
         
         // rgba8unorm格式已经返回0-1范围的f32值

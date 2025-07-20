@@ -19,6 +19,7 @@
 ### 2025-07-20 10:15 - 修复uniform数据格式和添加调试信息
 ### 2025-07-20 10:25 - 修复textureLoad函数调用错误
 ### 2025-07-20 10:35 - 修复WebGPU布局不匹配错误
+### 2025-07-20 10:45 - 修复图像上下反转问题
 
 #### 完成的工作
 1. **创建WebGPU版本图像去雾算法** (`src/dehazing-webgpu.js`)
@@ -65,6 +66,7 @@
 15. **uniform数据类型不匹配**: 着色器中使用了u32类型，但JavaScript传递f32数据
 16. **textureLoad函数调用错误**: WebGPU的textureLoad函数需要指定mipmap级别参数
 17. **WebGPU布局不匹配错误**: 手动创建的BindGroupLayout与pipeline的默认布局不兼容
+18. **图像上下反转问题**: 着色器中使用了Y坐标翻转，导致输出图像上下颠倒
 
 #### 解决方案
 1. **修复缓冲区数据为空问题**:
@@ -130,6 +132,13 @@
     - 在`estimateTransmissionGPU`函数中应用相同的修复
     - 在`recoverImageGPU`函数中应用相同的修复
     - 这确保了BindGroup与pipeline的布局完全兼容，避免了"layout not compatible"错误
+
+11. **修复图像上下反转问题**:
+    - 问题：着色器中使用了Y坐标翻转（`uniforms.height - 1.0 - f32(y)`），导致输出图像上下颠倒
+    - 解决方案：移除Y坐标翻转，直接使用原始坐标
+    - 在`createDarkChannelShader`中，将`textureLoad`的Y坐标从`i32(uniforms.height - 1.0 - f32(wy))`改为`i32(wy)`
+    - 在`createRecoverImageShader`中，将`textureLoad`的Y坐标从`i32(uniforms.height - 1.0 - f32(y))`改为`i32(y)`
+    - 这确保了输出图像的方向与输入图像一致，避免了上下反转问题
 
 #### 下一步计划
 1. 添加WebGPU可用性检测和降级处理
