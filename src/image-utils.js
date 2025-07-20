@@ -1,26 +1,81 @@
 /**
  * 图像工具模块
  * 包含ImageData和纹理之间的转换函数
+ * 实现纹理缓存机制以提高性能
  * @author 织
  */
 
 import { createTexture, createBuffer } from './gpu-utils.js';
 
+// 纹理缓存
+const textureCache = new Map();
+
 /**
- * 将ImageData转换为纹理
+ * 生成图像数据的哈希值用于缓存键
+ * @param {ImageData} imageData - 图像数据
+ * @returns {string} 哈希值
+ */
+const generateImageHash = (imageData) => {
+  // 使用图像尺寸和数据的简单哈希
+  const { width, height, data } = imageData;
+  let hash = `${width}x${height}`;
+  
+  // 对于大数据，只取前几个和后几个字节计算哈希
+  if (data.length > 1024) {
+    const front = Array.from(data.slice(0, 512));
+    const back = Array.from(data.slice(-512));
+    hash += `_${front.join(',')}_${back.join(',')}`;
+  } else {
+    hash += `_${Array.from(data).join(',')}`;
+  }
+  
+  return hash;
+};
+
+/**
+ * 清理纹理缓存
+ * @param {number} maxCacheSize - 最大缓存数量，默认为10
+ */
+export const clearTextureCache = (maxCacheSize = 10) => {
+  if (textureCache.size > maxCacheSize) {
+    // 删除最旧的缓存项
+    const entries = Array.from(textureCache.entries());
+    const toDelete = entries.slice(0, textureCache.size - maxCacheSize);
+    
+    for (const [key, texture] of toDelete) {
+      texture.destroy();
+      textureCache.delete(key);
+    }
+    
+    console.log(`清理了 ${toDelete.length} 个纹理缓存`);
+  }
+};
+
+/**
+ * 将ImageData转换为纹理（带缓存）
  * @param {GPUDevice} device - WebGPU设备
  * @param {ImageData} imageData - 图像数据
+ * @param {boolean} useCache - 是否使用缓存，默认为true
  * @returns {Promise<GPUTexture>} 纹理对象
  */
-export const imageDataToTexture = async (device, imageData) => {
-  // 使用rgba8unorm格式，更兼容且性能更好
-  const texture = createTexture(device, imageData.width, imageData.height, 'rgba8unorm', 
-    GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC);
-  
+export const imageDataToTexture = async (device, imageData, useCache = true) => {
   // 确保数据不为空
   if (imageData.data.length === 0) {
     throw new Error('输入图像数据为空');
   }
+  
+  // 生成缓存键
+  const cacheKey = useCache ? generateImageHash(imageData) : null;
+  
+  // 检查缓存
+  if (useCache && cacheKey && textureCache.has(cacheKey)) {
+    console.log('使用缓存的纹理');
+    return textureCache.get(cacheKey);
+  }
+  
+  // 使用rgba8unorm格式，更兼容且性能更好
+  const texture = createTexture(device, imageData.width, imageData.height, 'rgba8unorm', 
+    GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC);
   
   // @织: 调试信息 - 创建纹理: ${imageData.width}x${imageData.height}, 数据长度: ${imageData.data.length}
   // @织: 调试信息 - 输入图像前16个字节: ${imageData.data.slice(0, 16)}
@@ -50,6 +105,15 @@ export const imageDataToTexture = async (device, imageData) => {
   // 等待纹理写入完成
   await device.queue.onSubmittedWorkDone();
   // @织: 调试信息 - 纹理写入完成
+  
+  // 添加到缓存
+  if (useCache && cacheKey) {
+    textureCache.set(cacheKey, texture);
+    console.log(`纹理已缓存，当前缓存数量: ${textureCache.size}`);
+    
+    // 清理缓存
+    clearTextureCache();
+  }
   
   return texture;
 };
