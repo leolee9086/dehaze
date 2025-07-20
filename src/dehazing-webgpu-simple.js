@@ -10,11 +10,11 @@ import { getCachedDevice, isDeviceInitialized, preInitializeDevice } from './web
 import { imageDataToTexture, bufferToImageData } from './image-utils.js';
 import { estimateAtmosphericLightDownsampled } from './atmospheric-light-downsampled.js';
 import { 
-  computeDarkChannelGPU, 
   estimateTransmissionGPU, 
   estimateSpatialAdaptiveTransmissionGPU, 
   recoverImageGPU 
 } from './dehazing-core.js';
+import { computeDarkChannelGPU, precompileDarkChannelShader } from './dark-channel.js';
 import { detectHazeAndAdapt } from './haze-detection.js';
 
 /**
@@ -68,6 +68,16 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       throw new Error(`WebGPU设备初始化失败: ${error.message}`);
     }
     console.timeEnd('WebGPU设备初始化');
+  }
+  
+  // 预编译暗通道着色器
+  console.time('暗通道着色器预编译');
+  try {
+    await precompileDarkChannelShader(device);
+    console.timeEnd('暗通道着色器预编译');
+  } catch (error) {
+    console.warn('暗通道着色器预编译失败，将在首次使用时编译:', error);
+    console.timeEnd('暗通道着色器预编译');
   }
   
   try {

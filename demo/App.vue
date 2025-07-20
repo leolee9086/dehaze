@@ -358,7 +358,17 @@
           <div class="image-panel" v-if="processedImage">
             <h3 class="panel-title">去雾结果</h3>
             <div class="image-wrapper">
+              <!-- 如果是canvas对象，直接使用canvas元素 -->
+              <canvas 
+                v-if="isCanvasObject"
+                :width="processedImage.width"
+                :height="processedImage.height"
+                class="display-image"
+                ref="processedCanvas"
+              ></canvas>
+              <!-- 如果是DataURL，使用img元素 -->
               <img 
+                v-else
                 :src="processedImage" 
                 alt="去雾后的图像"
                 class="display-image"
@@ -391,12 +401,13 @@
 </template>
 
 <script>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 import { dehazeImageWebGPUSimple } from '../src/dehazing-webgpu-simple.js'
 
 export default {
   name: 'App',
   setup() {
+    const processedCanvas = ref(null)
     const fileInput = ref(null)
     const selectedImage = ref(null)
     const originalImage = ref(null)
@@ -434,6 +445,10 @@ export default {
       if (isProcessing.value) return '正在处理图像...'
       if (!selectedImage.value) return '请选择图像文件'
       return '就绪'
+    })
+
+    const isCanvasObject = computed(() => {
+      return processedImage.value && processedImage.value instanceof HTMLCanvasElement
     })
 
     const triggerFileInput = () => {
@@ -534,6 +549,8 @@ export default {
       const startTime = performance.now()
 
       try {
+        // 图像加载阶段
+        const imageLoadStart = performance.now()
         const img = new Image()
         img.crossOrigin = 'anonymous'
         
@@ -542,14 +559,22 @@ export default {
           img.onerror = reject
           img.src = originalImage.value
         })
+        const imageLoadTime = performance.now() - imageLoadStart
+        console.log(`图像加载耗时: ${imageLoadTime.toFixed(2)}ms`)
 
+        // Canvas准备阶段
+        const canvasPrepStart = performance.now()
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         canvas.width = img.width
         canvas.height = img.height
         ctx.drawImage(img, 0, 0)
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        const canvasPrepTime = performance.now() - canvasPrepStart
+        console.log(`Canvas准备耗时: ${canvasPrepTime.toFixed(2)}ms`)
         
+        // WebGPU处理阶段
+        const webgpuStart = performance.now()
         const result = await dehazeImageWebGPUSimple(imageData, {
           windowSize: params.windowSize,
           topRatio: params.topRatio,
@@ -560,7 +585,11 @@ export default {
           adaptiveStrength: params.adaptiveStrength,
           adaptiveOptions: params.adaptiveOptions
         })
+        const webgpuTime = performance.now() - webgpuStart
+        console.log(`WebGPU处理耗时: ${webgpuTime.toFixed(2)}ms`)
 
+        // 结果转换阶段
+        const resultConvStart = performance.now()
         const outputCanvas = document.createElement('canvas')
         const outputCtx = outputCanvas.getContext('2d')
         outputCanvas.width = result.imageData.width
@@ -571,16 +600,36 @@ export default {
         processingResult.value = result
         hazeDetectionResult.value = result.adaptiveInfo
         
-        processedImage.value = outputCanvas.toDataURL('image/png')
+        // 直接使用canvas对象，不转换为DataURL
+        processedImage.value = outputCanvas
+        const resultConvTime = performance.now() - resultConvStart
+        console.log(`结果转换耗时: ${resultConvTime.toFixed(2)}ms`)
+        
+        // 在下一个tick中绘制canvas内容
+        await nextTick()
+        if (processedCanvas.value && outputCanvas) {
+          const ctx = processedCanvas.value.getContext('2d')
+          ctx.drawImage(outputCanvas, 0, 0)
+        }
+        
         processingTime.value = Math.round(performance.now() - startTime)
         
         successMessage.value = `图像处理完成！耗时 ${processingTime.value}ms`
         
         imageStats.processed.width = result.imageData.width
         imageStats.processed.height = result.imageData.height
-        imageStats.processed.size = formatFileSize(
-          Math.round(outputCanvas.toDataURL('image/png').length * 0.75)
-        )
+        // 估算处理后的图像大小（基于像素数量）
+        const estimatedSize = result.imageData.width * result.imageData.height * 4 // RGBA每像素4字节
+        imageStats.processed.size = formatFileSize(estimatedSize)
+
+        // 输出详细耗时分析
+        console.log('=== 详细耗时分析 ===')
+        console.log(`图像加载: ${imageLoadTime.toFixed(2)}ms`)
+        console.log(`Canvas准备: ${canvasPrepTime.toFixed(2)}ms`)
+        console.log(`WebGPU处理: ${webgpuTime.toFixed(2)}ms`)
+        console.log(`结果转换: ${resultConvTime.toFixed(2)}ms`)
+        console.log(`总耗时: ${processingTime.value}ms`)
+        console.log(`WebGPU占比: ${((webgpuTime / processingTime.value) * 100).toFixed(1)}%`)
 
       } catch (err) {
         // @织: 错误信息 - 处理图像时出错: ${err}
@@ -608,6 +657,7 @@ export default {
       selectedImage,
       originalImage,
       processedImage,
+      processedCanvas,
       isProcessing,
       isDragOver,
       error,
@@ -616,6 +666,7 @@ export default {
       imageStats,
       params,
       statusMessage,
+      isCanvasObject,
       triggerFileInput,
       handleFileSelect,
       handleDrop,

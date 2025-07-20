@@ -4,64 +4,10 @@
  * @author 织
  */
 
-import { createDarkChannelShader, createTransmissionShader, createSpatialAdaptiveTransmissionShader, createRecoverImageShader } from './shaders.js';
+import { createTransmissionShader, createSpatialAdaptiveTransmissionShader, createRecoverImageShader } from './shaders.js';
 import { createBuffer } from './gpu-utils.js';
 import { bufferToImageData } from './image-utils.js';
-
-/**
- * 计算暗通道 (WebGPU版本)
- * @param {GPUDevice} device - WebGPU设备
- * @param {GPUTexture} inputTexture - 输入纹理
- * @param {number} width - 图像宽度
- * @param {number} height - 图像高度
- * @param {number} windowSize - 窗口大小
- * @returns {Promise<GPUBuffer>} 暗通道缓冲区
- */
-export const computeDarkChannelGPU = async (device, inputTexture, width, height, windowSize = 15) => {
-  const shader = createDarkChannelShader(device);
-  // 暗通道每个像素只需要一个f32值
-  const outputBuffer = createBuffer(device, width * height * 4, 'DarkChannelOutputBuffer'); // 4 bytes per f32
-  
-  const uniformBuffer = device.createBuffer({
-    label: 'DarkChannelUniformBuffer',
-    size: 12, // 3 * f32
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
-  });
-  
-  const uniformData = new Float32Array([width, height, windowSize]);
-  device.queue.writeBuffer(uniformBuffer, 0, uniformData);
-  
-  const pipeline = device.createComputePipeline({
-    label: 'DarkChannelPipeline',
-    layout: 'auto',
-    compute: { module: shader, entryPoint: 'computeDarkChannel' }
-  });
-  
-  // 使用pipeline的getBindGroupLayout来创建兼容的BindGroup
-  const bindGroup = device.createBindGroup({
-    label: 'DarkChannelBindGroup',
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: inputTexture.createView({ format: 'rgba8unorm' }) },
-      { binding: 2, resource: { buffer: outputBuffer } }
-    ]
-  });
-  
-  const commandEncoder = device.createCommandEncoder();
-  const computePass = commandEncoder.beginComputePass();
-  computePass.setPipeline(pipeline);
-  computePass.setBindGroup(0, bindGroup);
-  computePass.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 8));
-  computePass.end();
-  
-  device.queue.submit([commandEncoder.finish()]);
-  
-  // 确保计算完成
-  await device.queue.onSubmittedWorkDone();
-  
-  return outputBuffer;
-};
+import { computeDarkChannelGPU } from './dark-channel.js';
 
 
 /**
