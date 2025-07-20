@@ -9,6 +9,108 @@
 
 ## 修改记录
 
+### 2024-12-19 弹窗优化 - 更不显眼且自动消失
+
+#### 优化目标：
+- 让图像处理完成的弹窗更不显眼
+- 添加自动消失功能，避免用户手动关闭
+- 改善用户体验，减少界面干扰
+- 保持功能完整性
+
+#### 主要修改：
+
+1. **App.vue弹窗逻辑重构** (`demo/App.vue`)：
+   - **自动消失管理**: 添加 `showSuccessMessage` 和 `successMessageText` 响应式变量
+   - **监听机制**: 使用 `watch` 监听 `successMessage` 变化
+   - **定时消失**: 3秒后自动隐藏弹窗
+   - **淡出动画**: 2.7秒后开始淡出动画，3秒后完全隐藏
+
+2. **CSS样式优化** (`demo/style.css`)：
+   - **尺寸调整**: 减小弹窗尺寸，padding从12px 16px改为8px 12px
+   - **字体调整**: 字体大小从14px改为12px，字重从500改为400
+   - **透明度**: 添加0.85透明度，让弹窗更不显眼
+   - **背景模糊**: 添加backdrop-filter实现背景模糊效果
+   - **阴影优化**: 使用更柔和的阴影效果
+   - **位置微调**: 位置从20px调整为16px
+   - **最大宽度**: 限制最大宽度为280px，避免过长
+   - **淡出动画**: 添加fadeOut动画，实现平滑消失
+
+#### 技术实现：
+
+1. **自动消失逻辑**：
+   ```javascript
+   watch(successMessage, (newMessage) => {
+     if (newMessage) {
+       successMessageText.value = newMessage
+       showSuccessMessage.value = true
+       
+       // 2.7秒后开始淡出动画
+       setTimeout(() => {
+         const messageElement = document.querySelector('.message.success')
+         if (messageElement) {
+           messageElement.classList.add('fade-out')
+         }
+       }, 2700)
+       
+       // 3秒后完全隐藏
+       setTimeout(() => {
+         showSuccessMessage.value = false
+       }, 3000)
+     }
+   })
+   ```
+
+2. **样式优化**：
+   ```css
+   .message {
+     opacity: 0.85;
+     backdrop-filter: blur(8px);
+     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+     max-width: 280px;
+     word-wrap: break-word;
+   }
+   
+   .message.success {
+     background: rgba(56, 142, 60, 0.8);
+   }
+   
+   @keyframes fadeOut {
+     from {
+       transform: translateX(0);
+       opacity: 0.85;
+     }
+     to {
+       transform: translateX(100%);
+       opacity: 0;
+     }
+   }
+   ```
+
+#### 用户体验改进：
+
+1. **视觉干扰减少**：
+   - 更小的弹窗尺寸
+   - 半透明背景
+   - 模糊背景效果
+   - 更柔和的颜色
+
+2. **自动管理**：
+   - 无需用户手动关闭
+   - 3秒自动消失
+   - 平滑的淡出动画
+
+3. **信息保留**：
+   - 保持完整的状态信息显示
+   - 处理时间等关键信息仍然可见
+   - 不影响其他功能
+
+#### 实现效果：
+- ✅ 弹窗更不显眼，减少界面干扰
+- ✅ 3秒后自动消失，无需手动操作
+- ✅ 平滑的淡出动画效果
+- ✅ 保持功能完整性
+- ✅ 改善整体用户体验
+
 ### 2024-12-19 实现自动处理功能 - 移除手动按钮
 
 #### 实现目标：

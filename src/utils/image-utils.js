@@ -5,7 +5,7 @@
  * @author 织
  */
 
-import { createTexture, createBuffer } from './gpu-utils.js';
+import { createTexture, createBuffer } from '../gpu/utils.js';
 
 // 纹理缓存
 const textureCache = new Map();

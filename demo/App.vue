@@ -261,9 +261,9 @@
       <span class="message-icon">❌</span>
       {{ error }}
     </div>
-    <div v-if="successMessage" class="message success">
+    <div v-if="showSuccessMessage" class="message success">
       <span class="message-icon">✅</span>
-      {{ successMessage }}
+      {{ successMessageText }}
     </div>
   </div>
 </template>
@@ -276,6 +276,10 @@ import { useAutoProcessing } from './composables/useAutoProcessing.js'
 import { useFileUpload } from './composables/useFileUpload.js'
 import ParameterControl from './components/ParameterControl.vue'
 import ImagePreview from './components/ImagePreview.vue'
+// 添加自动消失的successMessage管理
+const showSuccessMessage = ref(false)
+const successMessageText = ref('')
+
 // 使用组合式函数
 const {
   selectedImage,
@@ -294,6 +298,27 @@ const {
   processImage,
   resetImage
 } = useImageProcessing()
+
+// 监听successMessage变化，实现自动消失
+watch(successMessage, (newMessage) => {
+  if (newMessage) {
+    successMessageText.value = newMessage
+    showSuccessMessage.value = true
+    
+    // 2.7秒后开始淡出动画
+    setTimeout(() => {
+      const messageElement = document.querySelector('.message.success')
+      if (messageElement) {
+        messageElement.classList.add('fade-out')
+      }
+    }, 2700)
+    
+    // 3秒后完全隐藏
+    setTimeout(() => {
+      showSuccessMessage.value = false
+    }, 3000)
+  }
+})
 
 // 初始化参数管理
 const {

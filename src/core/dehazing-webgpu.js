@@ -6,16 +6,16 @@
  */
 
 // 导入所有模块
-import { getCachedDevice, isDeviceInitialized, preInitializeDevice } from './webgpu-device.js';
-import { imageDataToTexture, bufferToImageData } from './image-utils.js';
-import { estimateAtmosphericLightDownsampled } from './atmospheric-light-downsampled.js';
+import { getCachedDevice, isDeviceInitialized, preInitializeDevice } from '../gpu/device.js';
+import { imageDataToTexture, bufferToImageData } from '../utils/image-utils.js';
+import { estimateAtmosphericLightDownsampled } from '../gpu/atmospheric-light.js';
 import { 
   estimateTransmissionGPU, 
   estimateSpatialAdaptiveTransmissionGPU
-} from './dehazing-core.js';
-import { recoverImageGPU, clearCaches as clearRecoverImageCaches } from './recover-image.js';
-import { computeDarkChannelGPU, precompileDarkChannelShader } from './dark-channel.js';
-import { detectHazeAndAdapt } from './haze-detection.js';
+} from '../dehazing-core.js';
+import { recoverImageGPU, clearCaches as clearRecoverImageCaches } from '../gpu/recover-image.js';
+import { computeDarkChannelGPU, precompileDarkChannelShader } from '../gpu/dark-channel.js';
+import { detectHazeAndAdapt } from '../utils/haze-detection.js';
 
 /**
  * 简化版WebGPU主去雾函数

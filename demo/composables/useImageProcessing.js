@@ -4,7 +4,7 @@
  */
 
 import { ref, reactive, computed } from 'vue'
-import { dehazeImageWebGPUSimple } from '../../src/dehazing-webgpu-simple.js'
+import { dehazeImageWebGPUSimple } from '../../src/core/dehazing-webgpu.js'
 import { loadImage, estimateImageDataSize } from '../utils/imageUtils.js'
 
 /**

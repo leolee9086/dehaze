@@ -299,31 +299,37 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 /* 消息提示 */
 .message {
   position: fixed;
-  top: 20px;
-  right: 20px;
-  padding: 12px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 500;
+  top: 16px;
+  right: 16px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
   z-index: 1000;
   animation: slideIn 0.3s ease;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  opacity: 0.85;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  max-width: 280px;
+  word-wrap: break-word;
 }
 
 .message.error {
-  background: #d32f2f;
+  background: rgba(211, 47, 47, 0.9);
   color: white;
 }
 
 .message.success {
-  background: #388e3c;
+  background: rgba(56, 142, 60, 0.8);
   color: white;
 }
 
 .message-icon {
-  font-size: 16px;
+  font-size: 14px;
+  flex-shrink: 0;
 }
 
 @keyframes slideIn {
@@ -333,7 +339,23 @@ input[type="range"]:disabled::-webkit-slider-thumb {
   }
   to {
     transform: translateX(0);
-    opacity: 1;
+    opacity: 0.85;
+  }
+}
+
+/* 添加淡出动画 */
+.message.fade-out {
+  animation: fadeOut 0.3s ease forwards;
+}
+
+@keyframes fadeOut {
+  from {
+    transform: translateX(0);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }
 

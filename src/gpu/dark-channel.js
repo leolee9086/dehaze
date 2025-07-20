@@ -6,7 +6,7 @@
  */
 
 import { createDarkChannelShader } from './shaders.js';
-import { createBuffer } from './gpu-utils.js';
+import { createBuffer } from './utils.js';
 
 // 暗通道计算缓存
 const darkChannelCache = new Map();

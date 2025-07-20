@@ -2,6 +2,98 @@
 
 ## 重要发现记录
 
+### 2024-12-19 文件夹结构组织改进
+
+#### 改进目标：
+- 重新组织src文件夹结构，提高代码可维护性
+- 按功能模块分类，便于查找和维护
+- 为后续统一管线缓存做准备
+
+#### 新的文件夹结构：
+
+```
+src/
+├── core/                    # 核心算法模块
+│   ├── README.md           # 模块说明
+│   ├── dehazing-cpu.js     # CPU版本去雾算法
+│   ├── dehazing-webgpu.js  # WebGPU版本去雾算法
+│   └── legacy.js           # 传统算法实现
+├── gpu/                    # GPU计算模块
+│   ├── README.md           # 模块说明
+│   ├── device.js           # WebGPU设备管理
+│   ├── shaders.js          # 着色器定义
+│   ├── utils.js            # GPU工具函数
+│   ├── dark-channel.js     # 暗通道GPU计算
+│   ├── atmospheric-light.js # 大气光GPU计算
+│   ├── recover-image.js    # 图像恢复GPU计算
+│   └── cache.js            # 统一的管线缓存管理
+├── utils/                   # 工具模块
+│   ├── README.md           # 模块说明
+│   ├── image-utils.js      # 图像处理工具
+│   └── haze-detection.js   # 雾强度检测
+├── cache/                   # 缓存模块（预留）
+├── index.js                 # 主入口文件
+├── dehazing-core.js         # 核心计算函数
+├── estimateAtmosphericLight.js # 大气光估计
+└── AInote.md               # 本文件
+```
+
+#### 主要改进：
+
+1. **模块化组织**：
+   - `core/` - 核心算法实现
+   - `gpu/` - GPU相关功能
+   - `utils/` - 通用工具函数
+   - `cache/` - 缓存管理（预留）
+
+2. **文件重命名**：
+   - `dehazing.js` → `core/dehazing-cpu.js`
+   - `dehazing-webgpu-simple.js` → `core/dehazing-webgpu.js`
+   - `1.js` → `core/legacy.js`
+   - `webgpu-device.js` → `gpu/device.js`
+   - `gpu-utils.js` → `gpu/utils.js`
+   - `atmospheric-light-downsampled.js` → `gpu/atmospheric-light.js`
+
+3. **导入路径更新**：
+   - 更新所有文件中的相对导入路径
+   - 确保模块间的正确引用
+   - 保持向后兼容性
+
+4. **主入口文件**：
+   - 创建 `src/index.js` 作为统一入口
+   - 导出所有主要功能
+   - 提供清晰的API接口
+
+#### 技术特点：
+
+1. **关注点分离**：
+   - 核心算法与GPU实现分离
+   - 工具函数独立管理
+   - 缓存系统集中处理
+
+2. **可维护性提升**：
+   - 按功能分类，便于查找
+   - 模块职责清晰
+   - 减少文件间耦合
+
+3. **扩展性增强**：
+   - 预留缓存模块
+   - 支持新算法添加
+   - 便于功能扩展
+
+#### 实施效果：
+- ✅ 文件夹结构清晰
+- ✅ 模块职责明确
+- ✅ 导入路径正确
+- ✅ 向后兼容保持
+- ✅ 为缓存优化做准备
+
+#### 下一步计划：
+1. 实现统一的管线缓存系统
+2. 解决更换图片后的缓存伪影问题
+3. 优化GPU资源管理
+4. 提升整体性能
+
 ### 2024-12-19 浮点精度问题修复
 
 #### 问题描述：
