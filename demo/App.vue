@@ -480,314 +480,284 @@
   </div>
 </template>
 
-<script>
+<script setup>
 import { ref, reactive, computed, nextTick } from 'vue'
 import { dehazeImageWebGPUSimple } from '../src/dehazing-webgpu-simple.js'
 
-export default {
-  name: 'App',
-  setup() {
-    const processedCanvas = ref(null)
-    const fileInput = ref(null)
-    const selectedImage = ref(null)
-    const originalImage = ref(null)
-    const processedImage = ref(null)
-    const isProcessing = ref(false)
-    const isDragOver = ref(false)
-    const error = ref('')
-    const successMessage = ref('')
-    const processingTime = ref(0)
-    const hazeDetectionResult = ref(null)
-    const processingResult = ref(null)
+// 响应式状态
+const processedCanvas = ref(null)
+const fileInput = ref(null)
+const selectedImage = ref(null)
+const originalImage = ref(null)
+const processedImage = ref(null)
+const isProcessing = ref(false)
+const isDragOver = ref(false)
+const error = ref('')
+const successMessage = ref('')
+const processingTime = ref(0)
+const hazeDetectionResult = ref(null)
+const processingResult = ref(null)
 
-    const imageStats = reactive({
-      original: { width: 0, height: 0, size: '0 KB' },
-      processed: { width: 0, height: 0, size: '0 KB' }
-    })
+const imageStats = reactive({
+  original: { width: 0, height: 0, size: '0 KB' },
+  processed: { width: 0, height: 0, size: '0 KB' }
+})
 
-    const params = reactive({
-      windowSize: 15, // 暗通道窗口大小
-      topRatio: 0.1, // 大气光估计比例
-      omega: 0.95,
-      t0: 0.1,
-      adaptiveMode: false, // 自适应模式
-      spatialAdaptiveMode: false, // 空间自适应模式
-      adaptiveStrength: 1.0, // 自适应调整强度 (0.5-2.0)
-      adaptiveOptions: {
-        omegaAdjustRange: 0.2,
-        t0AdjustRange: 0.05,
-        hazeWeight: 0.6,
-        atmosphericWeight: 0.4
-      },
-      enhancementOptions: {
-        enableEnhancement: false,
-        saturationEnhancement: 1.0,
-        contrastEnhancement: 1.0,
-        brightnessEnhancement: 1.0  // 明度增强因子 (0.5-2.0)
-      }
-    })
+const params = reactive({
+  windowSize: 15, // 暗通道窗口大小
+  topRatio: 0.1, // 大气光估计比例
+  omega: 0.95,
+  t0: 0.1,
+  adaptiveMode: false, // 自适应模式
+  spatialAdaptiveMode: false, // 空间自适应模式
+  adaptiveStrength: 1.0, // 自适应调整强度 (0.5-2.0)
+  adaptiveOptions: {
+    omegaAdjustRange: 0.2,
+    t0AdjustRange: 0.05,
+    hazeWeight: 0.6,
+    atmosphericWeight: 0.4
+  },
+  enhancementOptions: {
+    enableEnhancement: false,
+    saturationEnhancement: 1.0,
+    contrastEnhancement: 1.0,
+    brightnessEnhancement: 1.0  // 明度增强因子 (0.5-2.0)
+  }
+})
 
-    const statusMessage = computed(() => {
-      if (isProcessing.value) return '正在处理图像...'
-      if (!selectedImage.value) return '请选择图像文件'
-      return '就绪'
-    })
+// 计算属性
+const statusMessage = computed(() => {
+  if (isProcessing.value) return '正在处理图像...'
+  if (!selectedImage.value) return '请选择图像文件'
+  return '就绪'
+})
 
-    const isCanvasObject = computed(() => {
-      return processedImage.value && processedImage.value instanceof HTMLCanvasElement
-    })
+const isCanvasObject = computed(() => {
+  return processedImage.value && processedImage.value instanceof HTMLCanvasElement
+})
 
-    const triggerFileInput = () => {
-      fileInput.value.click()
-    }
+// 工具函数
+const formatFileSize = (bytes) => {
+  if (bytes === 0) return '0 Bytes'
+  const k = 1024
+  const sizes = ['Bytes', 'KB', 'MB', 'GB']
+  const i = Math.floor(Math.log(bytes) / Math.log(k))
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+}
 
-    const handleFileSelect = (event) => {
-      const file = event.target.files[0]
-      if (file) {
-        handleImageFile(file)
-        // 清空文件输入框，确保下次选择同一文件时也能触发change事件
-        event.target.value = ''
-      }
-    }
+const getAdaptiveStrengthDescription = () => {
+  const strength = params.adaptiveStrength
+  if (strength < 0.8) return '保守调整 - 轻微自适应'
+  if (strength < 1.2) return '标准调整 - 平衡自适应'
+  if (strength < 1.6) return '激进调整 - 强烈自适应'
+  return '极强调整 - 最大自适应'
+}
 
-    const handleDrop = (event) => {
-      event.preventDefault()
-      isDragOver.value = false
-      
-      const files = event.dataTransfer.files
-      if (files.length > 0) {
-        const file = files[0]
-        // 检查文件类型，支持更多图片格式
-        const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']
-        if (validTypes.includes(file.type) || file.name.match(/\.(jpg|jpeg|png|webp|gif|bmp)$/i)) {
-          handleImageFile(file)
-        } else {
-          error.value = '请选择有效的图片文件 (JPG, PNG, WebP, GIF, BMP)'
-        }
-      }
-    }
+const getSaturationDescription = () => {
+  const saturation = params.enhancementOptions.saturationEnhancement
+  if (saturation < 1.0) return '降低饱和度'
+  if (saturation > 1.0) return '增强饱和度'
+  return '保持原始饱和度'
+}
 
-    const handleImageFile = (file) => {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        selectedImage.value = file
-        originalImage.value = e.target.result
-        processedImage.value = null
-        error.value = ''
-        successMessage.value = ''
-        processingTime.value = 0
-        
-        // 立即设置文件大小
-        imageStats.original.size = formatFileSize(file.size)
-        
-        // 获取图片尺寸
-        const img = new Image()
-        img.onload = () => {
-          imageStats.original.width = img.width
-          imageStats.original.height = img.height
-        }
-        img.onerror = () => {
-          error.value = '图片加载失败'
-        }
-        img.src = e.target.result
-      }
-      reader.onerror = () => {
-        error.value = '文件读取失败'
-      }
-      reader.readAsDataURL(file)
-    }
+const getContrastDescription = () => {
+  const contrast = params.enhancementOptions.contrastEnhancement
+  if (contrast < 1.0) return '降低对比度'
+  if (contrast > 1.0) return '增强对比度'
+  return '保持原始对比度'
+}
 
-    const formatFileSize = (bytes) => {
-      if (bytes === 0) return '0 Bytes'
-      const k = 1024
-      const sizes = ['Bytes', 'KB', 'MB', 'GB']
-      const i = Math.floor(Math.log(bytes) / Math.log(k))
-      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-    }
+const getBrightnessDescription = () => {
+  const brightness = params.enhancementOptions.brightnessEnhancement
+  if (brightness < 1.0) return '降低明度'
+  if (brightness > 1.0) return '增强明度'
+  return '保持原始明度'
+}
 
-    const getAdaptiveStrengthDescription = () => {
-      const strength = params.adaptiveStrength
-      if (strength < 0.8) return '保守调整 - 轻微自适应'
-      if (strength < 1.2) return '标准调整 - 平衡自适应'
-      if (strength < 1.6) return '激进调整 - 强烈自适应'
-      return '极强调整 - 最大自适应'
-    }
+const getColorBalanceDescription = (atmosphericLight) => {
+  const { r, g, b } = atmosphericLight
+  const maxChannel = Math.max(r, g, b)
+  const minChannel = Math.min(r, g, b)
+  const range = maxChannel - minChannel
+  
+  if (range < 0.1) return '平衡 - 各通道差异小'
+  if (b > r && b > g) return '偏蓝 - 蓝色通道较强'
+  if (r > g && r > b) return '偏红 - 红色通道较强'
+  if (g > r && g > b) return '偏绿 - 绿色通道较强'
+  return '混合 - 多通道平衡'
+}
 
-    const getSaturationDescription = () => {
-      const saturation = params.enhancementOptions.saturationEnhancement
-      if (saturation < 1.0) return '降低饱和度'
-      if (saturation > 1.0) return '增强饱和度'
-      return '保持原始饱和度'
-    }
+// 事件处理函数
+const triggerFileInput = () => {
+  fileInput.value.click()
+}
 
-    const getContrastDescription = () => {
-      const contrast = params.enhancementOptions.contrastEnhancement
-      if (contrast < 1.0) return '降低对比度'
-      if (contrast > 1.0) return '增强对比度'
-      return '保持原始对比度'
-    }
+const handleFileSelect = (event) => {
+  const file = event.target.files[0]
+  if (file) {
+    handleImageFile(file)
+    // 清空文件输入框，确保下次选择同一文件时也能触发change事件
+    event.target.value = ''
+  }
+}
 
-    const getBrightnessDescription = () => {
-      const brightness = params.enhancementOptions.brightnessEnhancement
-      if (brightness < 1.0) return '降低明度'
-      if (brightness > 1.0) return '增强明度'
-      return '保持原始明度'
-    }
-
-    const getColorBalanceDescription = (atmosphericLight) => {
-      const { r, g, b } = atmosphericLight
-      const maxChannel = Math.max(r, g, b)
-      const minChannel = Math.min(r, g, b)
-      const range = maxChannel - minChannel
-      
-      if (range < 0.1) return '平衡 - 各通道差异小'
-      if (b > r && b > g) return '偏蓝 - 蓝色通道较强'
-      if (r > g && r > b) return '偏红 - 红色通道较强'
-      if (g > r && g > b) return '偏绿 - 绿色通道较强'
-      return '混合 - 多通道平衡'
-    }
-
-    const processImage = async () => {
-      if (!selectedImage.value) return
-
-      isProcessing.value = true
-      error.value = ''
-      successMessage.value = ''
-      const startTime = performance.now()
-
-      try {
-        // 图像加载阶段
-        const imageLoadStart = performance.now()
-        const img = new Image()
-        img.crossOrigin = 'anonymous'
-        
-        await new Promise((resolve, reject) => {
-          img.onload = resolve
-          img.onerror = reject
-          img.src = originalImage.value
-        })
-        const imageLoadTime = performance.now() - imageLoadStart
-        console.log(`图像加载耗时: ${imageLoadTime.toFixed(2)}ms`)
-
-        // Canvas准备阶段
-        const canvasPrepStart = performance.now()
-        const canvas = document.createElement('canvas')
-        const ctx = canvas.getContext('2d')
-        canvas.width = img.width
-        canvas.height = img.height
-        ctx.drawImage(img, 0, 0)
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-        const canvasPrepTime = performance.now() - canvasPrepStart
-        console.log(`Canvas准备耗时: ${canvasPrepTime.toFixed(2)}ms`)
-        
-        // WebGPU处理阶段
-        const webgpuStart = performance.now()
-        const result = await dehazeImageWebGPUSimple(imageData, {
-          windowSize: params.windowSize,
-          topRatio: params.topRatio,
-          omega: params.omega,
-          t0: params.t0,
-          adaptiveMode: params.adaptiveMode,
-          spatialAdaptiveMode: params.spatialAdaptiveMode,
-          adaptiveStrength: params.adaptiveStrength,
-          adaptiveOptions: params.adaptiveOptions,
-          enhancementOptions: params.enhancementOptions
-        })
-        const webgpuTime = performance.now() - webgpuStart
-        console.log(`WebGPU处理耗时: ${webgpuTime.toFixed(2)}ms`)
-
-        // 结果转换阶段
-        const resultConvStart = performance.now()
-        const outputCanvas = document.createElement('canvas')
-        const outputCtx = outputCanvas.getContext('2d')
-        outputCanvas.width = result.imageData.width
-        outputCanvas.height = result.imageData.height
-        outputCtx.putImageData(result.imageData, 0, 0)
-        
-        // 保存处理结果和自适应检测结果
-        processingResult.value = result
-        hazeDetectionResult.value = result.adaptiveInfo
-        
-        // 直接使用canvas对象，不转换为DataURL
-        processedImage.value = outputCanvas
-        const resultConvTime = performance.now() - resultConvStart
-        console.log(`结果转换耗时: ${resultConvTime.toFixed(2)}ms`)
-        
-        // 在下一个tick中绘制canvas内容
-        await nextTick()
-        if (processedCanvas.value && outputCanvas) {
-          const ctx = processedCanvas.value.getContext('2d')
-          ctx.drawImage(outputCanvas, 0, 0)
-        }
-        
-        processingTime.value = Math.round(performance.now() - startTime)
-        
-        successMessage.value = `图像处理完成！耗时 ${processingTime.value}ms`
-        
-        imageStats.processed.width = result.imageData.width
-        imageStats.processed.height = result.imageData.height
-        // 估算处理后的图像大小（基于像素数量）
-        const estimatedSize = result.imageData.width * result.imageData.height * 4 // RGBA每像素4字节
-        imageStats.processed.size = formatFileSize(estimatedSize)
-
-        // 输出详细耗时分析
-        console.log('=== 详细耗时分析 ===')
-        console.log(`图像加载: ${imageLoadTime.toFixed(2)}ms`)
-        console.log(`Canvas准备: ${canvasPrepTime.toFixed(2)}ms`)
-        console.log(`WebGPU处理: ${webgpuTime.toFixed(2)}ms`)
-        console.log(`结果转换: ${resultConvTime.toFixed(2)}ms`)
-        console.log(`总耗时: ${processingTime.value}ms`)
-        console.log(`WebGPU占比: ${((webgpuTime / processingTime.value) * 100).toFixed(1)}%`)
-
-      } catch (err) {
-        // @织: 错误信息 - 处理图像时出错: ${err}
-        error.value = `处理图像时出错: ${err.message}`
-      } finally {
-        isProcessing.value = false
-      }
-    }
-
-    const resetImage = () => {
-      selectedImage.value = null
-      originalImage.value = null
-      processedImage.value = null
-      error.value = ''
-      successMessage.value = ''
-      processingTime.value = 0
-      hazeDetectionResult.value = null
-      processingResult.value = null
-      imageStats.original = { width: 0, height: 0, size: '0 KB' }
-      imageStats.processed = { width: 0, height: 0, size: '0 KB' }
-    }
-
-    return {
-      fileInput,
-      selectedImage,
-      originalImage,
-      processedImage,
-      processedCanvas,
-      isProcessing,
-      isDragOver,
-      error,
-      successMessage,
-      processingTime,
-      imageStats,
-      params,
-      statusMessage,
-      isCanvasObject,
-      triggerFileInput,
-      handleFileSelect,
-      handleDrop,
-      processImage,
-      resetImage,
-      hazeDetectionResult,
-      processingResult,
-      getAdaptiveStrengthDescription,
-      getSaturationDescription,
-      getContrastDescription,
-      getBrightnessDescription,
-      getColorBalanceDescription
+const handleDrop = (event) => {
+  event.preventDefault()
+  isDragOver.value = false
+  
+  const files = event.dataTransfer.files
+  if (files.length > 0) {
+    const file = files[0]
+    // 检查文件类型，支持更多图片格式
+    const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/bmp']
+    if (validTypes.includes(file.type) || file.name.match(/\.(jpg|jpeg|png|webp|gif|bmp)$/i)) {
+      handleImageFile(file)
+    } else {
+      error.value = '请选择有效的图片文件 (JPG, PNG, WebP, GIF, BMP)'
     }
   }
+}
+
+const handleImageFile = (file) => {
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    selectedImage.value = file
+    originalImage.value = e.target.result
+    processedImage.value = null
+    error.value = ''
+    successMessage.value = ''
+    processingTime.value = 0
+    
+    // 立即设置文件大小
+    imageStats.original.size = formatFileSize(file.size)
+    
+    // 获取图片尺寸
+    const img = new Image()
+    img.onload = () => {
+      imageStats.original.width = img.width
+      imageStats.original.height = img.height
+    }
+    img.onerror = () => {
+      error.value = '图片加载失败'
+    }
+    img.src = e.target.result
+  }
+  reader.onerror = () => {
+    error.value = '文件读取失败'
+  }
+  reader.readAsDataURL(file)
+}
+
+const processImage = async () => {
+  if (!selectedImage.value) return
+
+  isProcessing.value = true
+  error.value = ''
+  successMessage.value = ''
+  const startTime = performance.now()
+
+  try {
+    // 图像加载阶段
+    const imageLoadStart = performance.now()
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    
+    await new Promise((resolve, reject) => {
+      img.onload = resolve
+      img.onerror = reject
+      img.src = originalImage.value
+    })
+    const imageLoadTime = performance.now() - imageLoadStart
+    console.log(`图像加载耗时: ${imageLoadTime.toFixed(2)}ms`)
+
+    // Canvas准备阶段
+    const canvasPrepStart = performance.now()
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    canvas.width = img.width
+    canvas.height = img.height
+    ctx.drawImage(img, 0, 0)
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const canvasPrepTime = performance.now() - canvasPrepStart
+    console.log(`Canvas准备耗时: ${canvasPrepTime.toFixed(2)}ms`)
+    
+    // WebGPU处理阶段
+    const webgpuStart = performance.now()
+    const result = await dehazeImageWebGPUSimple(imageData, {
+      windowSize: params.windowSize,
+      topRatio: params.topRatio,
+      omega: params.omega,
+      t0: params.t0,
+      adaptiveMode: params.adaptiveMode,
+      spatialAdaptiveMode: params.spatialAdaptiveMode,
+      adaptiveStrength: params.adaptiveStrength,
+      adaptiveOptions: params.adaptiveOptions,
+      enhancementOptions: params.enhancementOptions
+    })
+    const webgpuTime = performance.now() - webgpuStart
+    console.log(`WebGPU处理耗时: ${webgpuTime.toFixed(2)}ms`)
+
+    // 结果转换阶段
+    const resultConvStart = performance.now()
+    const outputCanvas = document.createElement('canvas')
+    const outputCtx = outputCanvas.getContext('2d')
+    outputCanvas.width = result.imageData.width
+    outputCanvas.height = result.imageData.height
+    outputCtx.putImageData(result.imageData, 0, 0)
+    
+    // 保存处理结果和自适应检测结果
+    processingResult.value = result
+    hazeDetectionResult.value = result.adaptiveInfo
+    
+    // 直接使用canvas对象，不转换为DataURL
+    processedImage.value = outputCanvas
+    const resultConvTime = performance.now() - resultConvStart
+    console.log(`结果转换耗时: ${resultConvTime.toFixed(2)}ms`)
+    
+    // 在下一个tick中绘制canvas内容
+    await nextTick()
+    if (processedCanvas.value && outputCanvas) {
+      const ctx = processedCanvas.value.getContext('2d')
+      ctx.drawImage(outputCanvas, 0, 0)
+    }
+    
+    processingTime.value = Math.round(performance.now() - startTime)
+    
+    successMessage.value = `图像处理完成！耗时 ${processingTime.value}ms`
+    
+    imageStats.processed.width = result.imageData.width
+    imageStats.processed.height = result.imageData.height
+    // 估算处理后的图像大小（基于像素数量）
+    const estimatedSize = result.imageData.width * result.imageData.height * 4 // RGBA每像素4字节
+    imageStats.processed.size = formatFileSize(estimatedSize)
+
+    // 输出详细耗时分析
+    console.log('=== 详细耗时分析 ===')
+    console.log(`图像加载: ${imageLoadTime.toFixed(2)}ms`)
+    console.log(`Canvas准备: ${canvasPrepTime.toFixed(2)}ms`)
+    console.log(`WebGPU处理: ${webgpuTime.toFixed(2)}ms`)
+    console.log(`结果转换: ${resultConvTime.toFixed(2)}ms`)
+    console.log(`总耗时: ${processingTime.value}ms`)
+    console.log(`WebGPU占比: ${((webgpuTime / processingTime.value) * 100).toFixed(1)}%`)
+
+  } catch (err) {
+    // @织: 错误信息 - 处理图像时出错: ${err}
+    error.value = `处理图像时出错: ${err.message}`
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+const resetImage = () => {
+  selectedImage.value = null
+  originalImage.value = null
+  processedImage.value = null
+  error.value = ''
+  successMessage.value = ''
+  processingTime.value = 0
+  hazeDetectionResult.value = null
+  processingResult.value = null
+  imageStats.original = { width: 0, height: 0, size: '0 KB' }
+  imageStats.processed = { width: 0, height: 0, size: '0 KB' }
 }
 </script> 
