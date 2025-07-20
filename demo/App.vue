@@ -583,7 +583,7 @@ export default {
         )
 
       } catch (err) {
-        console.error('处理图像时出错:', err)
+        // @织: 错误信息 - 处理图像时出错: ${err}
         error.value = `处理图像时出错: ${err.message}`
       } finally {
         isProcessing.value = false

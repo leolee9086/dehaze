@@ -22,14 +22,14 @@ export const imageDataToTexture = async (device, imageData) => {
     throw new Error('输入图像数据为空');
   }
   
-  console.log(`创建纹理: ${imageData.width}x${imageData.height}, 数据长度: ${imageData.data.length}`);
-  console.log('输入图像前16个字节:', imageData.data.slice(0, 16));
-  console.log('输入图像第一个像素RGBA:', imageData.data.slice(0, 4));
-  console.log('输入图像第二个像素RGBA:', imageData.data.slice(4, 8));
+  // @织: 调试信息 - 创建纹理: ${imageData.width}x${imageData.height}, 数据长度: ${imageData.data.length}
+  // @织: 调试信息 - 输入图像前16个字节: ${imageData.data.slice(0, 16)}
+  // @织: 调试信息 - 输入图像第一个像素RGBA: ${imageData.data.slice(0, 4)}
+  // @织: 调试信息 - 输入图像第二个像素RGBA: ${imageData.data.slice(4, 8)}
   
   // 计算正确的bytesPerRow，确保256字节对齐
   const bytesPerRow = Math.ceil(imageData.width * 4 / 256) * 256;
-  console.log(`bytesPerRow: ${bytesPerRow}, 原始: ${imageData.width * 4}`);
+  // @织: 调试信息 - bytesPerRow: ${bytesPerRow}, 原始: ${imageData.width * 4}
   
   // 创建对齐的数据缓冲区
   const alignedData = new Uint8Array(bytesPerRow * imageData.height);
@@ -49,7 +49,7 @@ export const imageDataToTexture = async (device, imageData) => {
   
   // 等待纹理写入完成
   await device.queue.onSubmittedWorkDone();
-  console.log('纹理写入完成');
+  // @织: 调试信息 - 纹理写入完成
   
   return texture;
 };
@@ -100,8 +100,8 @@ export const textureToImageData = async (device, texture, width, height) => {
  */
 export const bufferToImageData = async (device, buffer, width, height) => {
   const expectedSize = width * height * 4 * 4; // 每个像素4个f32值，每个f32是4字节
-  console.log(`开始转换缓冲区: ${width}x${height}, 预期数据大小: ${expectedSize}`);
-  console.log(`缓冲区实际大小: ${buffer.size}`);
+  // @织: 调试信息 - 开始转换缓冲区: ${width}x${height}, 预期数据大小: ${expectedSize}
+  // @织: 调试信息 - 缓冲区实际大小: ${buffer.size}
   
   const readBuffer = device.createBuffer({
     size: expectedSize,
@@ -112,7 +112,7 @@ export const bufferToImageData = async (device, buffer, width, height) => {
   commandEncoder.copyBufferToBuffer(buffer, 0, readBuffer, 0, expectedSize);
   device.queue.submit([commandEncoder.finish()]);
   
-  console.log('等待缓冲区映射...');
+  // @织: 调试信息 - 等待缓冲区映射...
   await readBuffer.mapAsync(GPUMapMode.READ);
   
   // 立即复制数据到新的ArrayBuffer，避免detached问题
@@ -120,7 +120,7 @@ export const bufferToImageData = async (device, buffer, width, height) => {
   const float32Data = new Float32Array(rawData.slice(0)); // 创建副本
   readBuffer.unmap();
   
-  console.log(`读取到数据长度: ${float32Data.length}, 预期长度: ${expectedSize / 4}`);
+  // @织: 调试信息 - 读取到数据长度: ${float32Data.length}, 预期长度: ${expectedSize / 4}
   
   // 确保数据不为空
   if (float32Data.length === 0) {
@@ -128,9 +128,9 @@ export const bufferToImageData = async (device, buffer, width, height) => {
   }
   
   // 检查前几个像素的值
-  console.log('前16个f32值:', float32Data.slice(0, 16));
-  console.log('第一个像素RGBA:', float32Data.slice(0, 4));
-  console.log('第二个像素RGBA:', float32Data.slice(4, 8));
+  // @织: 调试信息 - 前16个f32值: ${float32Data.slice(0, 16)}
+  // @织: 调试信息 - 第一个像素RGBA: ${float32Data.slice(0, 4)}
+  // @织: 调试信息 - 第二个像素RGBA: ${float32Data.slice(4, 8)}
   
   // 将Float32Array转换为Uint8ClampedArray
   const data = new Uint8ClampedArray(width * height * 4);
@@ -139,9 +139,9 @@ export const bufferToImageData = async (device, buffer, width, height) => {
     data[i] = Math.max(0, Math.min(255, Math.round(float32Data[i] * 255)));
   }
   
-  console.log('转换后的前16个u8值:', data.slice(0, 16));
-  console.log('转换后的第一个像素RGBA:', data.slice(0, 4));
-  console.log('转换后的第二个像素RGBA:', data.slice(4, 8));
+  // @织: 调试信息 - 转换后的前16个u8值: ${data.slice(0, 16)}
+  // @织: 调试信息 - 转换后的第一个像素RGBA: ${data.slice(0, 4)}
+  // @织: 调试信息 - 转换后的第二个像素RGBA: ${data.slice(4, 8)}
   
   return new ImageData(data, width, height);
 }; 

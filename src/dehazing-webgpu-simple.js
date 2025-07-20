@@ -49,7 +49,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
   }
   
   const { width, height } = imageData;
-  console.log(`处理图像: ${width}x${height}, 数据长度: ${imageData.data.length}`);
+  // @织: 调试信息 - 处理图像: ${width}x${height}, 数据长度: ${imageData.data.length}
   
   // 获取WebGPU设备
   const adapter = await getWebGPUAdapter();
@@ -58,28 +58,13 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
   try {
     // 步骤1: 将ImageData转换为纹理
     const inputTexture = await imageDataToTexture(device, imageData);
-    console.log('输入纹理创建成功');
+    // @织: 调试信息 - 输入纹理创建成功
     
     // 步骤2: 计算暗通道
     const darkChannelBuffer = await computeDarkChannelGPU(device, inputTexture, width, height, windowSize);
-    console.log('暗通道计算完成');
+    // @织: 调试信息 - 暗通道计算完成
     
-    // 验证暗通道计算结果
-    const testDarkBuffer = device.createBuffer({
-      size: 32, // 读取前8个f32值
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
-    });
-    
-    const testDarkCommandEncoder = device.createCommandEncoder();
-    testDarkCommandEncoder.copyBufferToBuffer(darkChannelBuffer, 0, testDarkBuffer, 0, 32);
-    device.queue.submit([testDarkCommandEncoder.finish()]);
-    
-    await testDarkBuffer.mapAsync(GPUMapMode.READ);
-    const testDarkRawData = testDarkBuffer.getMappedRange();
-    const testDarkData = new Float32Array(testDarkRawData.slice(0));
-    testDarkBuffer.unmap();
-    
-    console.log('暗通道缓冲区前8个f32值:', testDarkData);
+    // @织: 调试缓冲区已移除 - 验证暗通道计算结果
     
     // 步骤3: 估计大气光 (使用CPU版本简化)
     const readBuffer = device.createBuffer({
@@ -102,14 +87,14 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       darkChannelUint8[i] = Math.round(darkChannelArray[i] * 255);
     }
     
-    console.log('暗通道转换后的前8个u8值:', darkChannelUint8.slice(0, 8));
+    // @织: 调试信息 - 暗通道转换后的前8个u8值: ${darkChannelUint8.slice(0, 8)}
     
     const atmosphericLight = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio);
-    console.log(`大气光估计完成: ${atmosphericLight}`);
+    // @织: 调试信息 - 大气光估计完成: ${atmosphericLight}
     
     // 改进：使用分别的RGB大气光估计
     const atmosphericLightRGB = estimateAtmosphericLight(imageData, darkChannelUint8, topRatio, 'all');
-    console.log(`RGB大气光估计完成:`, atmosphericLightRGB);
+    // @织: 调试信息 - RGB大气光估计完成: ${atmosphericLightRGB}
     
     // 步骤3.5: 自适应雾强度检测和omega、t0计算
     let finalOmega = omega;
@@ -117,55 +102,55 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
     let adaptiveInfo = null;
     
     if (adaptiveMode) {
-      console.log('启用自适应模式，开始雾强度检测...');
+      // @织: 调试信息 - 启用自适应模式，开始雾强度检测...
       adaptiveInfo = detectHazeAndAdapt(darkChannelArray, atmosphericLightRGB.luminance, width, height, omega, t0, {
         ...adaptiveOptions,
         adaptiveStrength
       });
       finalOmega = adaptiveInfo.omega;
       finalT0 = adaptiveInfo.t0;
-      console.log(`自适应omega计算完成: ${finalOmega.toFixed(3)} (原始: ${omega}, 强度: ${adaptiveStrength})`);
-      console.log(`自适应t0计算完成: ${finalT0.toFixed(3)} (原始: ${t0})`);
-      console.log(`原始自适应因子: ${(adaptiveInfo.adaptiveFactor * 100).toFixed(1)}%`);
-      console.log(`调整后自适应因子: ${(adaptiveInfo.adjustedAdaptiveFactor * 100).toFixed(1)}%`);
-      console.log(`雾强度检测结果: ${adaptiveInfo.description}`);
+      // @织: 调试信息 - 自适应omega计算完成: ${finalOmega.toFixed(3)} (原始: ${omega}, 强度: ${adaptiveStrength})
+      // @织: 调试信息 - 自适应t0计算完成: ${finalT0.toFixed(3)} (原始: ${t0})
+      // @织: 调试信息 - 原始自适应因子: ${(adaptiveInfo.adaptiveFactor * 100).toFixed(1)}%
+      // @织: 调试信息 - 调整后自适应因子: ${(adaptiveInfo.adjustedAdaptiveFactor * 100).toFixed(1)}%
+      // @织: 调试信息 - 雾强度检测结果: ${adaptiveInfo.description}
     } else {
-      console.log(`使用固定omega参数: ${omega}`);
-      console.log(`使用固定t0参数: ${t0}`);
+      // @织: 调试信息 - 使用固定omega参数: ${omega}
+      // @织: 调试信息 - 使用固定t0参数: ${t0}
     }
     
     // 步骤4: 估计透射率图
     let transmissionBuffer;
     if (spatialAdaptiveMode) {
-      console.log('启用空间自适应模式，开始逐像素自适应透射率估计...');
+      // @织: 调试信息 - 启用空间自适应模式，开始逐像素自适应透射率估计...
       transmissionBuffer = await estimateSpatialAdaptiveTransmissionGPU(device, darkChannelBuffer, atmosphericLightRGB.luminance, width, height, finalOmega, t0, {
         ...adaptiveOptions,
         adaptiveStrength
       });
-      console.log('空间自适应透射率估计完成');
+      // @织: 调试信息 - 空间自适应透射率估计完成
     } else {
       transmissionBuffer = await estimateTransmissionGPU(device, darkChannelBuffer, atmosphericLightRGB.luminance, width, height, finalOmega);
-    console.log('透射率估计完成');
+      // @织: 调试信息 - 透射率估计完成
     }
     
     // 步骤5: 恢复无雾图像
-    console.log('开始图像恢复...');
+    // @织: 调试信息 - 开始图像恢复...
     
     // 空间自适应模式下，图像恢复也使用空间自适应的t0
     if (spatialAdaptiveMode) {
       // 空间自适应模式下，t0已经在透射率估计阶段被调整了
       // 这里使用一个保守的t0值，因为透射率已经包含了空间自适应调整
       finalT0 = Math.max(t0 * 0.8, 0.05); // 稍微降低t0，因为透射率已经自适应调整了
-      console.log(`空间自适应模式，使用调整后的t0: ${finalT0.toFixed(3)} (原始: ${t0})`);
+      // @织: 调试信息 - 空间自适应模式，使用调整后的t0: ${finalT0.toFixed(3)} (原始: ${t0})
     }
     
     const outputBuffer = await recoverImageGPU(device, inputTexture, transmissionBuffer, atmosphericLightRGB, width, height, finalT0);
-    console.log('图像恢复完成，输出缓冲区大小:', outputBuffer.size, '预期大小:', width * height * 4 * 4);
+    // @织: 调试信息 - 图像恢复完成，输出缓冲区大小: ${outputBuffer.size}, 预期大小: ${width * height * 4 * 4}
     
     // 步骤6: 将缓冲区转换为ImageData
-    console.log('开始转换缓冲区到ImageData...');
+    // @织: 调试信息 - 开始转换缓冲区到ImageData...
     const result = await bufferToImageData(device, outputBuffer, width, height);
-    console.log('缓冲区转换完成，结果数据长度:', result.data.length);
+    // @织: 调试信息 - 缓冲区转换完成，结果数据长度: ${result.data.length}
     
     // 返回结果对象，包含图像数据和自适应信息
     return {
@@ -177,7 +162,7 @@ export const dehazeImageWebGPUSimple = async (imageData, options = {}) => {
       spatialAdaptiveMode
     };
   } catch (error) {
-    console.error('WebGPU处理过程中出错:', error);
+    // @织: 错误信息 - WebGPU处理过程中出错: ${error}
     throw error;
   }
 };

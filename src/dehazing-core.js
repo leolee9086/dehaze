@@ -277,48 +277,10 @@ export const estimateSpatialAdaptiveTransmissionGPU = async (device, darkChannel
  * @returns {Promise<GPUBuffer>} 去雾后的缓冲区
  */
 export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, atmosphericLight, width, height, t0 = 0.1) => {
-  console.log(`开始图像恢复: ${width}x${height}, 大气光: ${JSON.stringify(atmosphericLight)}, t0: ${t0}`);
+  // @织: 调试信息 - 开始图像恢复: ${width}x${height}, 大气光: ${JSON.stringify(atmosphericLight)}, t0: ${t0}
   
-  // 验证输入纹理数据
-  const testTextureBuffer = device.createBuffer({
-    size: 32, // 读取前8个像素
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
-  });
-  
-  // 使用与写入时相同的bytesPerRow对齐
-  const testBytesPerRow = Math.ceil(2 * 4 / 256) * 256; // 2个像素，每个像素4字节
-  
-  const testTextureCommandEncoder = device.createCommandEncoder();
-  testTextureCommandEncoder.copyTextureToBuffer(
-    { texture: inputTexture },
-    { buffer: testTextureBuffer, bytesPerRow: testBytesPerRow },
-    { width: 2, height: 1 }
-  );
-  device.queue.submit([testTextureCommandEncoder.finish()]);
-  
-  await testTextureBuffer.mapAsync(GPUMapMode.READ);
-  const testTextureRawData = testTextureBuffer.getMappedRange();
-  const testTextureData = new Uint8Array(testTextureRawData.slice(0));
-  testTextureBuffer.unmap();
-  
-  console.log('输入纹理前8个字节:', testTextureData);
-  
-  // 验证透射率缓冲区数据
-  const testTransmissionBuffer = device.createBuffer({
-    size: 32, // 读取前8个f32值
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
-  });
-  
-  const testTransmissionCommandEncoder = device.createCommandEncoder();
-  testTransmissionCommandEncoder.copyBufferToBuffer(transmissionBuffer, 0, testTransmissionBuffer, 0, 32);
-  device.queue.submit([testTransmissionCommandEncoder.finish()]);
-  
-  await testTransmissionBuffer.mapAsync(GPUMapMode.READ);
-  const testTransmissionRawData = testTransmissionBuffer.getMappedRange();
-  const testTransmissionData = new Float32Array(testTransmissionRawData.slice(0));
-  testTransmissionBuffer.unmap();
-  
-  console.log('透射率缓冲区前8个f32值:', testTransmissionData);
+  // @织: 调试缓冲区已移除 - 验证输入纹理数据
+  // @织: 调试缓冲区已移除 - 验证透射率缓冲区数据
   
   const shader = createRecoverImageShader(device);
   const outputBuffer = device.createBuffer({
@@ -326,7 +288,7 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST
   });
   
-  console.log(`创建输出缓冲区: ${outputBuffer.size} 字节`);
+  // @织: 调试信息 - 创建输出缓冲区: ${outputBuffer.size} 字节
   
   // 初始化输出缓冲区为0
   const initData = new Float32Array(width * height * 4);
@@ -362,7 +324,7 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   ]);
   device.queue.writeBuffer(uniformBuffer, 0, uniformData);
   
-  console.log('Uniform数据:', uniformData);
+  // @织: 调试信息 - Uniform数据: ${uniformData}
   
   const pipeline = device.createComputePipeline({
     label: 'RecoverImagePipeline',
@@ -389,7 +351,7 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   
   const workgroupX = Math.ceil(width / 8);
   const workgroupY = Math.ceil(height / 8);
-  console.log(`调度工作组: ${workgroupX}x${workgroupY}`);
+  // @织: 调试信息 - 调度工作组: ${workgroupX}x${workgroupY}
   
   computePass.dispatchWorkgroups(workgroupX, workgroupY);
   computePass.end();
@@ -399,25 +361,9 @@ export const recoverImageGPU = async (device, inputTexture, transmissionBuffer, 
   // 确保计算完成
   await device.queue.onSubmittedWorkDone();
   
-  console.log('GPU计算完成，检查输出缓冲区...');
+  // @织: 调试信息 - GPU计算完成，检查输出缓冲区...
   
-  // 验证输出缓冲区是否被写入
-  const testBuffer = device.createBuffer({
-    size: 32, // 读取前8个f32值（2个像素）
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
-  });
-  
-  const testCommandEncoder = device.createCommandEncoder();
-  testCommandEncoder.copyBufferToBuffer(outputBuffer, 0, testBuffer, 0, 32);
-  device.queue.submit([testCommandEncoder.finish()]);
-  
-  await testBuffer.mapAsync(GPUMapMode.READ);
-  const testRawData = testBuffer.getMappedRange();
-  const testData = new Float32Array(testRawData.slice(0)); // 创建副本避免detached
-  testBuffer.unmap();
-  
-  console.log('前8个f32值:', testData);
-  console.log('第一个像素RGBA:', testData.slice(0, 4));
+  // @织: 调试缓冲区已移除 - 验证输出缓冲区是否被写入
   
   return outputBuffer;
 }; 
