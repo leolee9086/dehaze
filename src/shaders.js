@@ -28,7 +28,7 @@ export const createDarkChannelShader = (device) => {
         let x = globalId.x;
         let y = globalId.y;
         
-        if (f32(x) >= uniforms.width || f32(y) >= uniforms.height) {
+        if (x >= u32(uniforms.width) || y >= u32(uniforms.height)) {
           return;
         }
         
@@ -52,7 +52,7 @@ export const createDarkChannelShader = (device) => {
           }
         }
         
-        let outputIndex = u32(f32(y) * uniforms.width + f32(x));
+        let outputIndex = y * u32(uniforms.width) + x;
         outputBuffer[outputIndex] = minValue;
       }
     `
@@ -79,15 +79,16 @@ export const createTransmissionShader = (device) => {
       @group(0) @binding(1) var<storage, read> darkChannelBuffer: array<f32>;
       @group(0) @binding(2) var<storage, read_write> transmissionBuffer: array<f32>;
       
-      @compute @workgroup_size(256)
+      @compute @workgroup_size(16, 8)
       fn estimateTransmission(@builtin(global_invocation_id) globalId: vec3<u32>) {
-        let pixelIndex = globalId.x;
-        let totalPixels = u32(uniforms.width * uniforms.height);
+        let x = globalId.x;
+        let y = globalId.y;
         
-        if (pixelIndex >= totalPixels) {
+        if (x >= u32(uniforms.width) || y >= u32(uniforms.height)) {
           return;
         }
         
+        let pixelIndex = y * u32(uniforms.width) + x;
         let darkValue = darkChannelBuffer[pixelIndex];
         let transmission = 1.0 - uniforms.omega * (darkValue / uniforms.atmosphericLight);
         transmissionBuffer[pixelIndex] = transmission;
@@ -174,15 +175,16 @@ export const createSpatialAdaptiveTransmissionShader = (device) => {
         );
       }
       
-      @compute @workgroup_size(256)
+      @compute @workgroup_size(16, 8)
       fn estimateSpatialAdaptiveTransmission(@builtin(global_invocation_id) globalId: vec3<u32>) {
-        let pixelIndex = globalId.x;
-        let totalPixels = u32(uniforms.width * uniforms.height);
+        let x = globalId.x;
+        let y = globalId.y;
         
-        if (pixelIndex >= totalPixels) {
+        if (x >= u32(uniforms.width) || y >= u32(uniforms.height)) {
           return;
         }
         
+        let pixelIndex = y * u32(uniforms.width) + x;
         let darkValue = darkChannelBuffer[pixelIndex];
         
         // 计算该像素位置的自适应参数
@@ -230,7 +232,7 @@ export const createRecoverImageShader = (device) => {
         let x = globalId.x;
         let y = globalId.y;
         
-        if (f32(x) >= uniforms.width || f32(y) >= uniforms.height) {
+        if (x >= u32(uniforms.width) || y >= u32(uniforms.height)) {
           return;
         }
         
@@ -244,7 +246,7 @@ export const createRecoverImageShader = (device) => {
         let b = pixel.b;
         let a = pixel.a;
         
-        let transmission = max(transmissionBuffer[u32(f32(y) * uniforms.width + f32(x))], uniforms.t0);
+        let transmission = max(transmissionBuffer[y * u32(uniforms.width) + x], uniforms.t0);
         
         // 改进：基于亮度的恢复，保持色彩平衡
         // 计算原始亮度
@@ -266,7 +268,7 @@ export const createRecoverImageShader = (device) => {
         let finalG = mix(recoveredG, g * luminanceRatio, 0.7);
         let finalB = mix(recoveredB, b * luminanceRatio, 0.7);
         
-        let outputIndex = u32(f32(y) * uniforms.width + f32(x)) * 4u;
+        let outputIndex = (y * u32(uniforms.width) + x) * 4u;
         // 直接写入f32值，不转换为u32
         outputBuffer[outputIndex] = clamp(finalR, 0.0, 1.0);
         outputBuffer[outputIndex + 1u] = clamp(finalG, 0.0, 1.0);
@@ -394,7 +396,7 @@ export const createEnhancedRecoverImageShader = (device) => {
         let x = globalId.x;
         let y = globalId.y;
         
-        if (f32(x) >= uniforms.width || f32(y) >= uniforms.height) {
+        if (x >= u32(uniforms.width) || y >= u32(uniforms.height)) {
           return;
         }
         
@@ -407,7 +409,7 @@ export const createEnhancedRecoverImageShader = (device) => {
         let b = pixel.b;
         let a = pixel.a;
         
-        let transmission = max(transmissionBuffer[u32(f32(y) * uniforms.width + f32(x))], uniforms.t0);
+        let transmission = max(transmissionBuffer[y * u32(uniforms.width) + x], uniforms.t0);
         
         // 计算原始亮度
         let originalLuminance = r * 0.299 + g * 0.587 + b * 0.114;
@@ -444,7 +446,7 @@ export const createEnhancedRecoverImageShader = (device) => {
           finalB = brightened.z;
         }
         
-        let outputIndex = u32(f32(y) * uniforms.width + f32(x)) * 4u;
+        let outputIndex = (y * u32(uniforms.width) + x) * 4u;
         // 直接写入f32值，不转换为u32
         outputBuffer[outputIndex] = clamp(finalR, 0.0, 1.0);
         outputBuffer[outputIndex + 1u] = clamp(finalG, 0.0, 1.0);

@@ -55,7 +55,7 @@ export const estimateTransmissionGPU = async (device, darkChannelBuffer, atmosph
   const computePass = commandEncoder.beginComputePass();
   computePass.setPipeline(pipeline);
   computePass.setBindGroup(0, bindGroup);
-  computePass.dispatchWorkgroups(Math.ceil(width * height / 256));
+  computePass.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 8));
   computePass.end();
   
   device.queue.submit([commandEncoder.finish()]);
@@ -121,7 +121,7 @@ export const estimateSpatialAdaptiveTransmissionGPU = async (device, darkChannel
   const computePass = commandEncoder.beginComputePass();
   computePass.setPipeline(pipeline);
   computePass.setBindGroup(0, bindGroup);
-  computePass.dispatchWorkgroups(Math.ceil(width * height / 256));
+  computePass.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(height / 8));
   computePass.end();
   
   device.queue.submit([commandEncoder.finish()]);
