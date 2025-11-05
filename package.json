@@ -1,5 +1,5 @@
 {
-  "name": "image-dehazing",
+  "name": "@leolee9086/image-dehazing",
   "version": "1.0.0",
   "description": "高性能图像去雾算法",
   "main": "src/index.js",

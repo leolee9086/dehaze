@@ -6,8 +6,6 @@
 
 import { createTransmissionShader, createSpatialAdaptiveTransmissionShader } from './gpu/shaders.js';
 import { createBuffer } from './gpu/utils.js';
-import { bufferToImageData } from './utils/image-utils.js';
-import { computeDarkChannelGPU } from './gpu/dark-channel.js';
 
 
 /**

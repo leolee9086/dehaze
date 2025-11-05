@@ -211,7 +211,7 @@ export const createSpatialAdaptiveTransmissionShader = (device) => {
 export const createRecoverImageShader = (device) => {
   return device.createShaderModule({
     label: 'RecoverImageShader',
-    code: `
+    code: /* wgsl */`
       struct Uniforms {
         width: f32,
         height: f32,
